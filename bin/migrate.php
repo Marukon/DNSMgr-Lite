@@ -19,8 +19,11 @@ try {
     $target = $argv[2] ?? Store::defaultPath();
     $counts = LegacyImport::mysql($settings, $target);
     $labels = ['user'=>'用户', 'account'=>'DNS 账户', 'domain'=>'域名', 'permission'=>'权限', 'log'=>'日志'];
-    foreach ($counts as $name => $value) {
-        echo $labels[$name] . '：' . $value . PHP_EOL;
+    foreach ($labels as $name => $label) {
+        echo $label . '：' . $counts[$name] . PHP_EOL;
+    }
+    if (!empty($counts['skipped_permissions'])) {
+        echo '已略过未匹配到已导入域名的旧权限：' . $counts['skipped_permissions'] . PHP_EOL;
     }
     echo 'SQLite：' . $target . PHP_EOL;
     echo '迁移完成。请用原账户登录 Lite，确认域名和解析记录。' . PHP_EOL;

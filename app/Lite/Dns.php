@@ -127,6 +127,21 @@ final class Dns
         return strtolower($ascii);
     }
 
+    public static function zoneName(string $name): ?string
+    {
+        if (preg_match('/[\x00-\x1f\x7f]/', $name)) return null;
+        $name = trim($name);
+        if ($name === '.') return '.';
+
+        // Older panels could store DNS labels such as _service that are not hostnames.
+        $ascii = idn_to_ascii(rtrim($name, '.'), IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+        if ($ascii === false || strlen($ascii) > 253 ||
+            !preg_match('/^(?:\*\.)?[a-z0-9_-]{1,63}(?:\.[a-z0-9_-]{1,63})*$/iD', $ascii)) {
+            return null;
+        }
+        return strtolower($ascii);
+    }
+
     public function model(array $account, ?array $zone = null): DnsInterface
     {
         $type = $account['type'];
@@ -193,8 +208,9 @@ final class Dns
         if (!DnsHelper::isSafeRecordId($id)) throw new Problem('解析记录 ID 无效。');
         $dns ??= $this->model($zone, $zone);
         $row = $dns->getDomainRecordInfo($id);
-        if ($row && !empty($row['Domain']) &&
-            strcasecmp(self::domainName($row['Domain']), self::domainName($zone['name'])) === 0) {
+        $storedZone = self::zoneName($zone['name']);
+        if ($row && $storedZone !== null && is_string($row['Domain'] ?? null) &&
+            self::zoneName($row['Domain']) === $storedZone) {
             return $row;
         }
         // 一些适配器通过列表实现记录定位；按当前区域校验归属。

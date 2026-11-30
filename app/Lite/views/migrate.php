@@ -6,7 +6,10 @@
 <?php if (isset($result)): ?>
 <section class="panel form" aria-labelledby="migration-result">
     <h2 id="migration-result">已导入</h2>
-    <ul><?php foreach ($result as $table => $count): ?><li><?= e($labels[$table]) ?>：<?= e($count) ?></li><?php endforeach ?></ul>
+    <ul><?php foreach ($labels as $table => $label): ?><li><?= e($label) ?>：<?= e($result[$table]) ?></li><?php endforeach ?></ul>
+    <?php if (!empty($result['skipped_permissions'])): ?>
+        <p class="hint">另有 <?= e($result['skipped_permissions']) ?> 条旧权限未匹配到已导入的域名，已略过。</p>
+    <?php endif ?>
     <p>迁移入口已关闭。请用原账户登录，并先核对一个测试域名。</p>
     <a class="button" href="<?= e(href('/login')) ?>">前往登录</a>
 </section>

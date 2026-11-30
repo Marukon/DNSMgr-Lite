@@ -49,6 +49,7 @@ final class LegacyImport
                 if ($db->one('SELECT 1 FROM setting LIMIT 1')) throw new Problem('请使用空的 Lite 数据库导入。');
             }
             $counts = [];
+            $skippedPermissions = 0;
             foreach ($columns as $table => $names) {
                 if ($db->one("SELECT 1 FROM $table LIMIT 1")) throw new Problem('请使用空的 Lite 数据库导入。');
                 $fields = implode(',', $names);
@@ -62,11 +63,20 @@ final class LegacyImport
                         if (!is_array(json_decode($row[3] ?? '', true))) throw new Problem('旧库的 DNS 账户配置无效，ID：' . $row[0]);
                         $row[5] ??= date('Y-m-d H:i:s');
                     } elseif ($table === 'domain') {
-                        $row[2] = Dns::domainName($row[2]);
+                        $name = Dns::zoneName($row[2]);
+                        if ($name === null) {
+                            throw new Problem('旧库的域名记录 ID ' . (int) $row[0] . ' 含有无法识别的区域名。请核对后重试。');
+                        }
+                        $row[2] = $name;
                         $row[3] ??= $row[2];
                         $row[4] ??= date('Y-m-d H:i:s');
                     } elseif ($table === 'permission') {
-                        $row[1] = Dns::domainName($row[1]);
+                        $name = Dns::zoneName($row[1]);
+                        if ($name === null || !$db->one('SELECT 1 FROM domain WHERE name = ?', [$name])) {
+                            $skippedPermissions++;
+                            continue;
+                        }
+                        $row[1] = $name;
                         if ($db->one('SELECT 1 FROM permission WHERE uid = ? AND domain = ?', $row)) continue;
                     } elseif ($table === 'user') {
                         // 旧库管理员级别保留；其他用户按原域名授权。
@@ -81,6 +91,7 @@ final class LegacyImport
             }
             if ($initialize) self::migrateProxy($db, $source, $prefix);
             $db->pdo->commit();
+            if ($skippedPermissions) $counts['skipped_permissions'] = $skippedPermissions;
             return $counts;
         } catch (\Throwable $e) {
             $db->pdo->rollBack();

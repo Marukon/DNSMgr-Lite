@@ -64,9 +64,14 @@ if ($route === '/people') {
         if (!is_string($pass)) throw new Problem('密码格式无效。');
         $hash = $pass === '' && $id ? null : Auth::password($pass);
         $domains = preg_split('/\R/', textValue($data, 'domains'), flags: PREG_SPLIT_NO_EMPTY);
-        $scopes = array_unique(array_map(Dns::domainName(...), $domains));
-        foreach ($scopes as $domain) {
-            if (!$db->one('SELECT 1 FROM domain WHERE name = ?', [$domain])) throw new Problem('未添加此域名：' . $domain);
+        $scopes = [];
+        foreach ($domains as $domain) {
+            if (trim($domain) === '') continue;
+            $name = Dns::zoneName($domain);
+            if ($name === null || !$db->one('SELECT 1 FROM domain WHERE name = ?', [$name])) {
+                throw new Problem('未添加此域名：' . $domain);
+            }
+            $scopes[$name] = $name;
         }
         $api = isset($data['api']) ? 1 : 0;
         $enabled = isset($data['enabled']) ? 1 : 0;

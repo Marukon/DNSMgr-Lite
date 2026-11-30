@@ -46,3 +46,41 @@ try {
     expect($db->one('SELECT count(*) AS n FROM domain')['n'] === 1, 'nonempty protection');
 }
 echo "Migration data mapping and nonempty protection passed.\n";
+
+$old->exec("INSERT INTO user(id,username,password,level) VALUES (11,'member','hash',1);
+INSERT INTO domain(id,aid,name,thirdid,addtime) VALUES
+    (40,21,'_Svc.Example.Test.','provider-svc','2026-11-01'),
+    (41,21,'.','.','2026-11-01'),
+    (42,21,'*.edge.test.','provider-wildcard','2026-11-01'),
+    (43,21,'BÜCHER.TEST.','xn--bcher-kva.test.','2026-11-01');
+INSERT INTO permission VALUES
+    (11,'_Svc.Example.Test.'), (11,'*.edge.test.'), (11,'*'), (11,'deleted.test.');");
+$target = new Store(new PDO('sqlite::memory:'));
+$target->pdo->exec($schema);
+$count = LegacyImport::run($target, $old, '');
+expect($count['domain'] === 5 && $count['permission'] === 3 && $count['skipped_permissions'] === 2, 'legacy zone and permission counts');
+expect($target->one('SELECT name,thirdid FROM domain WHERE id=40') === ['name'=>'_svc.example.test','thirdid'=>'provider-svc'], 'legacy labels and provider IDs');
+expect($target->one('SELECT name FROM domain WHERE id=41')['name'] === '.', 'root zone');
+expect($target->one('SELECT name FROM domain WHERE id=43')['name'] === 'xn--bcher-kva.test', 'IDN normalization');
+$auth = new app\Lite\Auth($target);
+$member = $target->one('SELECT * FROM user WHERE id=11');
+expect($auth->allowed($member, '_svc.example.test'), 'legacy permission still applies');
+expect($auth->allowed($member, '*.edge.test'), 'wildcard syntax is preserved literally');
+expect(!$auth->allowed($member, 'foo.edge.test') && !$auth->allowed($member, '.'), 'wildcard is never treated as a permission pattern');
+try {
+    app\Lite\Dns::domainName('_svc.example.test');
+    throw new RuntimeException('adding new domains should retain hostname validation');
+} catch (Problem) {
+}
+$old->exec("INSERT INTO domain(id,aid,name,thirdid,addtime)
+    VALUES (51,21,'https://example.test','wrong','2026-11-01');");
+$empty = new Store(new PDO('sqlite::memory:'));
+$empty->pdo->exec($schema);
+try {
+    LegacyImport::run($empty, $old, '');
+    throw new RuntimeException('non-DNS input must fail');
+} catch (Problem $e) {
+    expect(str_contains($e->getMessage(), 'ID 51'), 'reports old row ID');
+    expect($empty->one('SELECT count(*) AS n FROM user')['n'] === 0, 'rolls back prior tables on malformed zone');
+}
+echo "Legacy DNS zone names, literal permissions, stale permissions and malformed-zone rollback passed.\n";
