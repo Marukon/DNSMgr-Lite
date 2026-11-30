@@ -80,7 +80,15 @@ try {
     LegacyImport::run($empty, $old, '');
     throw new RuntimeException('non-DNS input must fail');
 } catch (Problem $e) {
-    expect(str_contains($e->getMessage(), 'ID 51'), 'reports old row ID');
+    expect(str_contains($e->getMessage(), 'domain 的域名记录 ID 51'), 'reports source table and old row ID');
+    expect(str_contains($e->getMessage(), '20 个字节'), 'reports stored name length');
     expect($empty->one('SELECT count(*) AS n FROM user')['n'] === 0, 'rolls back prior tables on malformed zone');
 }
 echo "Legacy DNS zone names, literal permissions, stale permissions and malformed-zone rollback passed.\n";
+
+foreach (['123456.test', '123456.TEST.', '123456.789'] as $numericZone) {
+    expect(app\Lite\Dns::zoneName($numericZone) === strtolower(rtrim($numericZone, '.')), 'numeric ASCII zone is accepted');
+}
+expect(app\Lite\Dns::zoneName("123456.test\t") === null, 'control characters still invalid');
+expect(app\Lite\Dns::zoneName('123456..test') === null, 'empty label still invalid');
+echo "Numeric ASCII zones and malformed-label rejection passed.\n";

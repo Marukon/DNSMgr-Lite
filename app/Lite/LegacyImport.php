@@ -65,7 +65,15 @@ final class LegacyImport
                     } elseif ($table === 'domain') {
                         $name = Dns::zoneName($row[2]);
                         if ($name === null) {
-                            throw new Problem('旧库的域名记录 ID ' . (int) $row[0] . ' 含有无法识别的区域名。请核对后重试。');
+                            $sourceTable = $prefix . 'domain';
+                            if ($source->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                                // Release the streaming result before querying the selected database.
+                                $from->closeCursor();
+                                $database = $source->query('SELECT DATABASE()')->fetchColumn();
+                                if (is_string($database) && $database !== '') $sourceTable = $database . '.' . $sourceTable;
+                            }
+                            throw new Problem('旧库 ' . $sourceTable . ' 的域名记录 ID ' . (int) $row[0]
+                                . ' 含有无法识别的区域名（读取到 ' . strlen($row[2]) . ' 个字节）。');
                         }
                         $row[2] = $name;
                         $row[3] ??= $row[2];

@@ -129,17 +129,26 @@ final class Dns
 
     public static function zoneName(string $name): ?string
     {
-        if (preg_match('/[\x00-\x1f\x7f]/', $name)) return null;
-        $name = trim($name);
+        $name = trim($name, ' ');
         if ($name === '.') return '.';
+        $name = rtrim($name, '.');
 
-        // Older panels could store DNS labels such as _service that are not hostnames.
-        $ascii = idn_to_ascii(rtrim($name, '.'), IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
-        if ($ascii === false || strlen($ascii) > 253 ||
-            !preg_match('/^(?:\*\.)?[a-z0-9_-]{1,63}(?:\.[a-z0-9_-]{1,63})*$/iD', $ascii)) {
-            return null;
+        // ASCII labels are already in DNS form; only internationalized names need ICU.
+        if (preg_match('/[\x80-\xff]/', $name)) {
+            $name = idn_to_ascii($name, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+            if ($name === false) return null;
+            $name = rtrim($name, '.');
         }
-        return strtolower($ascii);
+        if (strlen($name) > 253) return null;
+        $name = strtolower($name);
+        $labels = explode('.', str_starts_with($name, '*.') ? substr($name, 2) : $name);
+        foreach ($labels as $label) {
+            $length = strlen($label);
+            if ($length === 0 || $length > 63 || strspn($label, 'abcdefghijklmnopqrstuvwxyz0123456789_-') !== $length) {
+                return null;
+            }
+        }
+        return $name;
     }
 
     public function model(array $account, ?array $zone = null): DnsInterface
