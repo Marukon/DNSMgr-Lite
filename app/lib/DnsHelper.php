@@ -2,8 +2,6 @@
 
 namespace app\lib;
 
-use think\facade\Db;
-
 class DnsHelper
 {
     public static $dns_config = [
@@ -921,51 +919,6 @@ class DnsHelper
     public static function getList()
     {
         return self::$dns_config;
-    }
-
-    private static function getConfig($aid)
-    {
-        $account = Db::name('account')->where('id', $aid)->find();
-        if (!$account) return false;
-        return $account;
-    }
-
-    /**
-     * @return DnsInterface|bool
-     */
-    public static function getModel($aid, $domain = null, $domainid = null)
-    {
-        $account = self::getConfig($aid);
-        if (!$account) return false;
-        $dnstype = $account['type'];
-        $class = "\\app\\lib\\dns\\{$dnstype}";
-        if (class_exists($class)) {
-            $config = json_decode($account['config'] ?? '', true);
-            if (!is_array($config)) $config = [];
-            $config['domain'] = $domain;
-            $config['domainid'] = $domainid;
-            $model = new $class($config);
-            return $model;
-        }
-        return false;
-    }
-
-    /**
-     * @return DnsInterface|bool
-     */
-    public static function getModel2($account)
-    {
-        $dnstype = $account['type'];
-        $class = "\\app\\lib\\dns\\{$dnstype}";
-        if (class_exists($class)) {
-            $config = json_decode($account['config'] ?? '', true);
-            if (!is_array($config)) $config = [];
-            $config['domain'] = $account['name'];
-            $config['domainid'] = $account['thirdid'];
-            $model = new $class($config);
-            return $model;
-        }
-        return false;
     }
 
     public static function isSafeRecordId($RecordId): bool

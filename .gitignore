@@ -1,9 +1,7 @@
-/.idea
-/.vscode
-/vendor
-*.log
+/.idea/
+/.vscode/
+/storage/
+/_scratch/
+/_local/
 .env
-.ace-tool/
-/.codex-tmp/dns-panel-ref/
-/runtime
-!/runtime/.gitignore
+*.log

@@ -1,19 +1,8 @@
 <?php
-// +----------------------------------------------------------------------
-// | ThinkPHP [ WE CAN DO IT JUST THINK ]
-// +----------------------------------------------------------------------
-// | Copyright (c) 2006~2019 http://thinkphp.cn All rights reserved.
-// +----------------------------------------------------------------------
-// | Licensed ( http://www.apache.org/licenses/LICENSE-2.0 )
-// +----------------------------------------------------------------------
-// | Author: liu21st <liu21st@gmail.com>
-// +----------------------------------------------------------------------
-// $Id$
+declare(strict_types=1);
 
-if (is_file($_SERVER["DOCUMENT_ROOT"] . $_SERVER["SCRIPT_NAME"])) {
+// 本地内置服务器入口。只允许直接提供本项目的静态资源。
+if (in_array(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), ['/style.css', '/app.js', '/logo.svg', '/robots.txt'], true)) {
     return false;
-} else {
-    $_SERVER["SCRIPT_FILENAME"] = __DIR__ . '/index.php';
-
-    require __DIR__ . "/index.php";
 }
+require __DIR__ . '/index.php';

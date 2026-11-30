@@ -4,7 +4,6 @@ namespace app\lib\dns;
 
 use app\lib\DnsInterface;
 use Exception;
-use think\facade\Cache;
 
 class henet implements DnsInterface
 {
@@ -524,7 +523,7 @@ class henet implements DnsInterface
 
     private function loadCachedSession()
     {
-        $cookie = Cache::get($this->cacheKey);
+        $cookie = cache($this->cacheKey);
         if (is_string($cookie) && $cookie !== '') {
             $this->cookie = $cookie;
             $this->loggedIn = true;
@@ -534,7 +533,7 @@ class henet implements DnsInterface
     private function saveCachedSession()
     {
         if ($this->cookie !== '') {
-            Cache::set($this->cacheKey, $this->cookie, 3600 * 12);
+            cache($this->cacheKey, $this->cookie, 3600 * 12);
         }
     }
 
@@ -542,7 +541,7 @@ class henet implements DnsInterface
     {
         $this->cookie = '';
         $this->loggedIn = false;
-        Cache::delete($this->cacheKey);
+        cache_delete($this->cacheKey);
     }
 
     private function isLoginExpired($html)

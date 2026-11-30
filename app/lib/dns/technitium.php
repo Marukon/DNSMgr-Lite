@@ -64,9 +64,12 @@ class technitium implements DnsInterface
         $data = $this->send_request('GET', '/zones/records/get', $params);
         if ($data && isset($data['response']['records'])) {
             $list = [];
-            $records = $data['response']['records'];
-            foreach ($records as $i => &$row) {
-                $row['id'] = $i;
+            $records = [];
+            foreach ($data['response']['records'] as $row) {
+                $identity = $row['rData'];
+                ksort($identity);
+                $id = substr(hash('sha256', json_encode([$row['name'], $row['type'], $identity], JSON_THROW_ON_ERROR)), 0, 40);
+                $records[$id] = $row;
                 $name = $row['name'] == $this->domain ? '@' : str_replace('.' . $this->domain, '', $row['name']);
                 $value = '';
                 $mx = null;
@@ -101,7 +104,7 @@ class technitium implements DnsInterface
                 }
 
                 $list[] = [
-                    'RecordId' => $i,
+                    'RecordId' => $id,
                     'Domain' => $this->domain,
                     'Name' => $name,
                     'Type' => $row['type'],

@@ -41,9 +41,10 @@ class powerdns implements DnsInterface
     public function getDomainList($KeyWord = null, $PageNumber = 1, $PageSize = 20)
     {
         $data = $this->send_reuqest('GET', '/servers/' . $this->server_id . '/zones');
-        if ($data) {
+        if (is_array($data)) {
             $list = [];
             foreach ($data as $row) {
+                if (!isNullOrEmpty($KeyWord) && stripos($row['name'], $KeyWord) === false) continue;
                 $list[] = [
                     'DomainId' => $row['id'],
                     'Domain' => rtrim($row['name'], '.'),
@@ -61,21 +62,17 @@ class powerdns implements DnsInterface
         $data = $this->send_reuqest('GET', '/servers/' . $this->server_id . '/zones/' . $this->domainid);
         if ($data) {
             $list = [];
-            $rrset_id = 0;
             foreach ($data['rrsets'] as &$row) {
-                $rrset_id++;
                 $name = $row['name'] == $this->domainid ? '@' : str_replace('.' . $this->domainid, '', $row['name']);
                 $row['host'] = $name;
-                $row['id'] = $rrset_id;
-                $record_id = 0;
+                $row['id'] = substr(hash('sha256', $row['name'] . "\0" . $row['type']), 0, 32);
                 foreach ($row['records'] as &$record) {
-                    $record_id++;
-                    $record['id'] = $record_id;
+                    $record['id'] = substr(hash('sha256', $record['content']), 0, 32);
                     $remark = !empty($row['comments']) ? $row['comments'][0]['content'] : null;
                     $value = $record['content'];
                     if ($row['type'] == 'MX') list($record['mx'], $value) = explode(' ', $record['content']);
                     $list[] = [
-                        'RecordId' => $rrset_id . '_' . $record_id,
+                        'RecordId' => $row['id'] . '_' . $record['id'],
                         'Domain' => $this->domain,
                         'Name' => $name,
                         'Type' => $row['type'],
@@ -140,6 +137,7 @@ class powerdns implements DnsInterface
         if ($Type == 'TXT' && substr($Value, 0, 1) != '"') $Value = '"' . $Value . '"';
         if (in_array($Type, ['CNAME', 'MX', 'ALIAS'], true) && substr($Value, -1) != '.') $Value .= '.';
         if ($Type == 'MX') $Value = intval($MX) . ' ' . $Value;
+        if ($this->getDomainRecords() === false) return false;
         $records = [];
         $rrsets = cache('powerdns_' . $this->domainid);
         if ($rrsets) {
@@ -168,58 +166,42 @@ class powerdns implements DnsInterface
         if ($Type == 'TXT' && substr($Value, 0, 1) != '"') $Value = '"' . $Value . '"';
         if (in_array($Type, ['CNAME', 'MX', 'ALIAS'], true) && substr($Value, -1) != '.') $Value .= '.';
         if ($Type == 'MX') $Value = intval($MX) . ' ' . $Value;
-        $rrsets = cache('powerdns_' . $this->domainid);
-        $add = false;
-        $res = false;
-        if ($rrsets) {
-            [$rrset_id, $record_id] = explode('_', $RecordId);
-            $exist = false;
-            foreach ($rrsets as &$rrset) {
-                if ($rrset['id'] == $rrset_id) {
-                    $records = $rrset['records'];
-                    $records_filter = array_filter($records, function ($record) use ($Value, $record_id) {
-                        return $record['content'] == $Value && $record['id'] != $record_id;
-                    });
-                    if (!empty($records_filter)) {
-                        $this->setError('已存在相同记录');
-                        return false;
-                    }
-                    foreach ($records as $i => &$record) {
-                        if ($record['id'] == $record_id) {
-                            $exist = true;
-                            if ($rrset['host'] == $Name && $rrset['type'] == $Type) {
-                                $record['content'] = $Value;
-                            } else {
-                                unset($records[$i]);
-                                $add = true;
-                            }
-                            break;
-                        }
-                    }
-                    if (!$exist) break;
-                    $records = array_values($records);
-                    if (!empty($records)) {
-                        $res = $this->rrset_replace($rrset['host'], $rrset['type'], $TTL, $records, $Remark);
-                    } else {
-                        $res = $this->rrset_delete($rrset['host'], $rrset['type']);
-                    }
-                    $rrset['records'] = $records;
-                    break;
-                }
-            }
-            if (!$exist) {
-                $this->setError('记录不存在，请刷新页面重试');
+        if (!preg_match('/^([a-f0-9]{32})_([a-f0-9]{32})$/D', $RecordId, $match)) {
+            $this->setError('记录 ID 已失效，请刷新解析列表。');
+            return false;
+        }
+        [, $sourceId, $recordId] = $match;
+        $rrsets = cache('powerdns_' . $this->domainid) ?? [];
+        $source = $this->findRecord($rrsets, static fn ($item) => $item['id'] === $sourceId);
+        $record = $source ? $this->findRecord($source['records'], static fn ($item) => $item['id'] === $recordId) : null;
+        if ($record === null) {
+            $this->setError('记录不存在，请刷新页面重试');
+            return false;
+        }
+        $sameSet = $source['host'] === $Name && $source['type'] === $Type;
+        $target = $this->findRecord($rrsets, static fn ($item) => $item['host'] === $Name && $item['type'] === $Type);
+        $records = array_values(array_filter($target['records'] ?? [], static fn ($item) => !$sameSet || $item['id'] !== $recordId));
+        foreach ($records as $existing) {
+            if ($existing['content'] === $Value) {
+                $this->setError('已存在相同记录');
                 return false;
             }
-            cache('powerdns_' . $this->domainid, $rrsets, 86400);
-            if ($res && $add) {
-                $res = $this->addDomainRecord($Name, $Type, $Value, $Line, $TTL, $MX, $Weight, $Remark);
-            }
-            return $res;
-        } else {
-            $records[] = ['content' => $Value, 'disabled' => false];
-            return $this->addDomainRecord($Name, $Type, $Value, $Line, $TTL, $MX, $Weight, $Remark);
         }
+        $records[] = ['content' => $Value, 'disabled' => $record['disabled']];
+        $changes = [$this->replacePayload($Name, $Type, $TTL, $records, $Remark)];
+        if (!$sameSet) {
+            $remaining = array_values(array_filter($source['records'], static fn ($item) => $item['id'] !== $recordId));
+            $changes[] = $remaining
+                ? $this->replacePayload($source['host'], $source['type'], $source['ttl'], $remaining)
+                : ['name' => $source['name'], 'type' => $source['type'], 'changetype' => 'DELETE'];
+        }
+        return $this->send_reuqest('PATCH', '/servers/' . $this->server_id . '/zones/' . $this->domainid, ['rrsets' => $changes]);
+    }
+
+    private function findRecord(array $items, callable $matches): ?array
+    {
+        foreach ($items as $item) if ($matches($item)) return $item;
+        return null;
     }
 
     //修改解析记录备注
@@ -346,26 +328,24 @@ class powerdns implements DnsInterface
 
     private function rrset_replace($host, $type, $ttl, $records, $remark = null)
     {
+        return $this->send_reuqest('PATCH', '/servers/' . $this->server_id . '/zones/' . $this->domainid,
+            ['rrsets' => [$this->replacePayload($host, $type, $ttl, $records, $remark)]]);
+    }
+
+    private function replacePayload($host, $type, $ttl, $records, $remark = null): array
+    {
         $name = $host == '@' ? $this->domainid : $host . '.' . $this->domainid;
         $rrset = [
             'name' => $name,
             'type' => $type,
             'ttl' => intval($ttl),
             'changetype' => 'REPLACE',
-            'records' => $records,
-            'comments' => [],
+            'records' => array_map(static fn ($record) => ['content' => $record['content'], 'disabled' => $record['disabled']], $records),
         ];
-        if (!empty($remark)) {
-            $rrset['comments'] = [
-                ['account' => '', 'content' => $remark]
-            ];
+        if ($remark !== null) {
+            $rrset['comments'] = $remark === '' ? [] : [['account' => '', 'content' => $remark]];
         }
-        $param = [
-            'rrsets' => [
-                $rrset
-            ],
-        ];
-        return $this->send_reuqest('PATCH', '/servers/' . $this->server_id . '/zones/' . $this->domainid, $param);
+        return $rrset;
     }
 
     private function rrset_delete($host, $type)

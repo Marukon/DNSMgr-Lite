@@ -1,210 +1,62 @@
-# 彩虹聚合DNS管理系统
+# DNSMgr Lite
 
-<div align="center">
+从 [彩虹聚合 DNS 管理系统](https://github.com/netcccyun/dnsmgr) 派生的个人 DNS 工作台。添加 DNS 厂商账户，导入域名，在同一界面查询、添加、编辑、启停和批量删除解析记录。保留 Cloudflare 普通 DNS 及代理开关、原项目的 22 个 DNS 适配器，以及成员的域名权限、动态口令和操作日志。部分厂商不提供启停、线路、权重或备注；操作按厂商能力显示。
 
-[![GitHub stars](https://img.shields.io/github/stars/netcccyun/dnsmgr?style=flat)](https://github.com/netcccyun/dnsmgr/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/netcccyun/dnsmgr?style=flat)](https://github.com/netcccyun/dnsmgr/forks)
-[![Docker Pulls](https://img.shields.io/docker/pulls/netcccyun/dnsmgr?style=flat)](https://hub.docker.com/r/netcccyun/dnsmgr)
-[![GitHub release (latest by date)](https://img.shields.io/github/v/release/netcccyun/dnsmgr)](https://github.com/netcccyun/dnsmgr/releases)
-[![GitHub last commit](https://img.shields.io/github/last-commit/netcccyun/dnsmgr)](https://github.com/netcccyun/dnsmgr/commits/main)
+个人版移除了容灾切换、定时切换、证书申请与部署、CF 优选 IP 和域名分类，也移除了计划任务、自动通知、内置更新、MCP、QQ 机器人及 Cloudflare 非 DNS 工具入口。精简界面保留单条增改和批量启停／删除，旧版的跨域批量编辑、记录分组、别名和文件导入入口已移除。解析由原厂商托管；从面板移除一个域名时，厂商侧的区域与记录保持原样。
 
-</div>
+## 启动
 
-彩虹聚合DNS管理系统 是一款基于ThinkPHP开发的网站程序，可实现在单一网站内管理多个平台的域名解析，目前已支持的域名解析平台有：阿里云、腾讯云、华为云、百度云、西部数码、火山引擎、DNSLA、CloudFlare、AWS Route 53、Namesilo、PowerDNS
+需要 **PHP 8.2+**，启用 `curl`、`pdo_sqlite`（SQLite 3.35+）、`intl`、`mbstring`、`dom`、`simplexml` 和会话支持。无需安装 ThinkPHP、Composer、Node.js、MySQL 或 Docker Compose。前端使用服务端渲染、一个样式表和一个增强本页全选的脚本。
 
-## 功能特性
+在项目目录中初始化管理员，按提示输入密码（12–72 字节）：
 
-- 多用户管理，可为每个用户可分配不同的域名解析权限；
-- 提供API接口，可获取域名单独的登录链接，方便各种IDC系统对接；
-- 容灾切换功能，支持ping、tcp、http(s)检测协议并自动暂停/修改域名解析，并支持发送通知；
-- 定时切换功能，设置在指定时间/周期，自动修改/开启/暂停/删除域名解析；
-- CF优选IP功能，支持获取最新的Cloudflare优选IP，并自动更新到解析记录；
-- SSL证书申请与自动部署功能，支持从Let's Encrypt等渠道申请SSL证书，并自动部署到各种面板、云服务商、服务器等；
-- 支持邮件、微信公众号、Telegram、钉钉、飞书、企业微信等多种通知渠道；
-- 提供MCP接口，可通过 AI Agent管理域名解析、容灾切换、SSL证书等功能。
-
-## 部署方式
-
-### 自部署
-
-可以使用宝塔、Kangle等任意支持PHP-MySQL的环境部署
-
-* 从[Release](https://github.com/netcccyun/dnsmgr/releases)页面下载安装包
-
-* 运行环境要求PHP8.0+，MySQL5.6+
-
-* 设置网站运行目录为`public`
-
-* 设置伪静态为`ThinkPHP`
-
-* 如果是下载的Source code包，还需Composer安装依赖（Release页面下载的安装包不需要）
-
-  ```
-  composer install --no-dev
-  ```
-
-* 访问网站，会自动跳转到安装页面，根据提示安装完成
-
-* 访问首页登录控制面板
-
-* 后续更新方式：重新下载安装包上传覆盖即可
-
-##### 伪静态规则
-
-* Nginx
-
+```sh
+php bin/dnsmgr.php init admin
+php -S 127.0.0.1:8080 -t public public/router.php
 ```
-location ~* (runtime|application)/ {
-    return 403;
-}
+
+打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，登录后进入 **DNS 账户 → 添加 DNS 账户**。保存厂商凭据后，点 **读取域名**，勾选域名并导入。域名列表中的 **解析** 可以查看或修改记录。优先使用只授权所需区域的凭据。
+
+Windows 原生终端直接运行初始化时，PHP 会从标准输入读取密码；如需掩码输入，可在 PowerShell 7 使用 `(Read-Host '管理员密码' -MaskInput) | php bin/dnsmgr.php init admin`。忘记密码时，在服务器上运行 `php bin/dnsmgr.php reset-password admin`；已启用的动态口令继续有效。
+
+### 服务端部署
+
+将站点根目录指向 **`public/`**，以 HTTPS 提供面板。内置 PHP 服务器用于本机预览。在现有 Nginx/PHP-FPM 的站点里加入：
+
+```nginx
 location / {
-    if (!-e $request_filename) {
-        rewrite ^(.*)$ /index.php?s=$1 last; break;
-    }
+    try_files $uri /index.php?$query_string;
 }
 ```
 
-* Apache
+PHP-FPM 入口设为 `public/index.php`。Apache 可使用随附的 `public/.htaccess`。站点应部署在域名根路径，使用原来的 `/api/…` 对接时须让这些路径路由到 `index.php`。
 
-```
-<IfModule mod_rewrite.c>
-  Options +FollowSymlinks -Multiviews
-  RewriteEngine On
+本地数据默认写入 `storage/dnsmgr.sqlite`，可通过 `DNSMGR_DB` 指定 **public 之外的绝对路径**。初始化和 PHP-FPM 应用同一个数据库路径，并让 PHP 运行账户能写入其目录。SQLite 文件包含厂商凭据；限制其读权限并定期备份。若经过 HTTPS 反向代理，在 PHP 进程中设置 `DNSMGR_BASE_URL=https://dns.example.com`，用于链接生成和安全会话 Cookie。厂商账户选择“使用代理服务器”时，用 `DNSMGR_PROXY` 为 PHP 进程设置代理地址。
 
-  RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteRule ^(.*)$ index.php/$1 [QSA,PT,L]
-</IfModule>
-```
+厂商 HTTPS 请求校验 TLS 证书。PowerDNS 账户沿用上游的 HTTP 接口配置，建议只在本机或受信任的私网使用。
 
-### Docker 部署
+### 从旧版迁移
 
-首先需要安装Docker，然后执行以下命令拉取镜像并启动（启动后监听8081端口）：
+如果没有旧库，使用上面的 `init`。从旧版切换时，先备份源库，并在切换前停止旧实例的自动解析修改任务。在 Lite 目录内运行：
 
-```
-docker run --name dnsmgr -dit -p 8081:80 -v /var/dnsmgr:/app/www netcccyun/dnsmgr
+```sh
+php bin/migrate.php "/路径/旧版 dnsmgr"
 ```
 
-访问并安装好后如果容灾切换未自动启动，重启容器即可：
+脚本读取旧版根目录 `.env` 的 `[DATABASE]` 配置，自动连接 MySQL/MariaDB、识别表前缀、初始化目标 SQLite，并打印各表导入数量。可直接传入 `.env` 文件路径；在原目录升级且保留了 `.env` 时，也可省略路径。迁移需额外启用 `pdo_mysql`。如果旧版在 Docker 中使用容器服务名连接数据库，请在原网络内运行脚本，或给脚本提供一份使用可达地址的旧版 `.env` 配置。
 
-```
-docker restart dnsmgr
-```
+默认输出到 `storage/dnsmgr.sqlite`，也可在命令末尾指定 SQLite 文件路径（设了 `DNSMGR_DB` 时，以它作为默认路径）。脚本只读源库，用事务写入目标，遇错回滚，并拒绝覆盖已有数据。不要先对同一个目标执行 `init`。使用自定义目标时，启动 Lite 前把 `DNSMGR_DB` 指到该文件。
 
-从国内镜像地址拉取：
+保留 DNS 账户和凭据、域名及其 ID、现有用户密码、域名权限、TOTP、API 密钥、历史日志，以及已配置的 DNS 厂商代理；`DNSMGR_PROXY` 可覆盖导入的代理地址。解析记录继续由厂商托管。分类、计划任务、证书和通知配置随旧版保留。迁移后用原账户登录，先读回测试域名的记录，再切换访问入口。
 
-```
-docker pull swr.cn-east-3.myhuaweicloud.com/netcccyun/dnsmgr:latest
-```
+单独管理数据库凭据时，可设置 `DNSMGR_LEGACY_DSN`、`DNSMGR_LEGACY_USER` 后运行 `php bin/dnsmgr.php import-mysql [表前缀]`；密码从标准输入读取。
 
-### docker-compose 部署
+## DNS API
 
-```
-services:
-  dnsmgr-web:
-    container_name: dnsmgr-web
-    stdin_open: true
-    tty: true
-    ports:
-      - 8081:80
-    volumes:
-      - ./web:/app/www
-    image: netcccyun/dnsmgr
-    depends_on:
-      - dnsmgr-mysql
-    networks:
-      - dnsmgr-network
+在 **设置 → DNS API** 开启对接。保留 `/api/domain`、`/api/domain/{id}` 和 `/api/record/{data|add|update|delete|status|remark|batch}/{id}`。使用表单 POST，沿用 `uid`、Unix 秒级 `timestamp` 和 `sign = md5(uid + timestamp + API密钥)`（按字符串拼接，时间窗 ±300 秒）。凭据与接口仅通过 HTTPS 使用。批量 API 支持启用、暂停、删除，以及厂商支持时的独立备注修改。
 
-  dnsmgr-mysql:
-    container_name: dnsmgr-mysql
-    restart: always
-    ports:
-      - 3306:3306
-    volumes:
-      - ./mysql/conf/my.cnf:/etc/mysql/my.cnf
-      - ./mysql/logs:/logs
-      - ./mysql/data:/var/lib/mysql
-    environment:
-      - MYSQL_ROOT_PASSWORD=123456
-      - TZ=Asia/Shanghai
-    image: mysql:5.7
-    networks:
-      - dnsmgr-network
+PowerDNS 和 Technitium 使用稳定记录 ID；从旧版切换后，先重新读取解析列表再用新 ID 操作。域名临时登录链接由启用了该域名临时访问的 API 生成，有效期 15 分钟、仅可使用一次，进入后限于对应域名。旧入口生成的临时链接需重新生成。
 
-networks:
-  dnsmgr-network:
-    driver: bridge
-```
+## 本地检查
 
-在运行之前请创建好目录
-
-```
-mkdir -p ./web
-mkdir -p ./mysql/conf
-mkdir -p ./mysql/logs
-mkdir -p ./mysql/data
-
-vim mysql/conf/my.cnf
-[mysqld]
-sql_mode=STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION
-```
-
-登陆mysql容器创建数据库
-
-```
-docker exec -it dnsmgr-mysql /bin/bash
-mysql -uroot -p123456
-create database dnsmgr;
-```
-
-在install界面链接IP填写dnsmgr-mysql
-
-## 演示截图
-
-添加域名账户
-
-![](https://p0.meituan.net/csc/090508cdc7aaabd185ba9c76a8c099f9283946.png)
-
-域名管理列表
-
-![](https://p0.meituan.net/csc/60bf3f607d40f30f152ad1f6ee3be098357839.png)
-
-域名DNS解析管理，支持解析批量操作
-
-![](https://p0.meituan.net/csc/f99c599d4febced404c88672dd50d62c212895.png)
-
-用户管理添加用户，支持为用户开启API接口
-
-![](https://p0.meituan.net/csc/d1bd90bedca9b6cbc5da40286bdb5cd5228438.png)
-
-CF优选IP功能，添加优选IP任务
-
-![](https://p1.meituan.net/csc/da70c76753aee4bce044d16fadd56e5f217660.png)
-
-SSL证书申请功能
-
-![](https://blog.cccyun.cn/content/uploadfile/202412/QQ%E6%88%AA%E5%9B%BE20241221154857.png)
-
-![](https://blog.cccyun.cn/content/uploadfile/202412/QQ%E6%88%AA%E5%9B%BE20241221154652.png?a)
-
-SSL证书自动部署功能
-
-![](https://blog.cccyun.cn/content/uploadfile/202412/QQ%E6%88%AA%E5%9B%BE20241221154702.png)
-
-![](https://blog.cccyun.cn/content/uploadfile/202412/QQ%E6%88%AA%E5%9B%BE20241221154804.png)
-
-## 支持与反馈
-
-🌐 作者信息：消失的彩虹海(https://blog.cccyun.cn)
-
-⭐ 如果您觉得本项目对您有帮助，欢迎给项目点个 Star
-
-🤝 捐赠：
-
-<img height="240" src="https://wkphoto.bj.bcebos.com/d8f9d72a6059252db065f556249b033b5bb5b976.jpg">
-
-### 其他推荐
-
-- [彩虹云主机 - 免备案CDN/虚拟主机](https://www.cccyun.net/)
-- [小白云高防云服务器](https://www.xiaobaiyun.cn/aff/GMLPMFOV)
-
+运行 `php tests/smoke.php` 可检查适配器加载、核心迁移映射与非空数据库保护。采用 Apache-2.0 许可，保留上游项目历史和 [LICENSE](LICENSE)。

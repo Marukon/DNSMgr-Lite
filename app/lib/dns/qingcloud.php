@@ -23,6 +23,8 @@ class qingcloud implements DnsInterface
         $this->proxy = isset($config['proxy']) ? $config['proxy'] == 1 : false;
     }
 
+    public string $recordMode = '1';
+
     public function getError()
     {
         return $this->error;
@@ -156,7 +158,7 @@ class qingcloud implements DnsInterface
     //添加解析记录
     public function addDomainRecord($Name, $Type, $Value, $Line = '0', $TTL = 600, $MX = 1, $Weight = null, $Remark = null)
     {
-        $mode = input('post.mode', '1');
+        $mode = $this->recordMode;
 
         if ($Type == 'MX') {
             $Value = intval($MX).' '.$Value;
@@ -180,7 +182,7 @@ class qingcloud implements DnsInterface
     //修改解析记录
     public function updateDomainRecord($RecordId, $Name, $Type, $Value, $Line = '0', $TTL = 600, $MX = 1, $Weight = null, $Remark = null)
     {
-        $mode = input('post.mode', '1');
+        $mode = $this->recordMode;
 
         if ($Type == 'MX') {
             $Value = intval($MX).' '.$Value;
