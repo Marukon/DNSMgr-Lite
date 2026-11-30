@@ -82,7 +82,7 @@ class dnspod implements DnsInterface
             $action = 'DescribeRecordList';
             $param = ['Domain' => $this->domain, 'Subdomain' => $SubDomain, 'RecordType' => $this->convertType($Type), 'RecordLineId' => $Line, 'Keyword' => $KeyWord, 'Offset' => $offset, 'Limit' => $PageSize];
         }
-        $allowedSort = ['Name' => 'name', 'Type' => 'type', 'LineName' => 'line', 'Value' => 'value', 'UpdateTime' => 'updated_on'];
+        $allowedSort = ['Name' => 'name', 'Type' => 'type', 'LineName' => 'line', 'Value' => 'value', 'TTL' => 'ttl', 'UpdateTime' => 'updated_on'];
         if ($SortField && isset($allowedSort[$SortField])) {
             $param['SortField'] = $allowedSort[$SortField];
             $param['SortType'] = strtolower($SortOrder) === 'desc' ? 'DESC' : 'ASC';

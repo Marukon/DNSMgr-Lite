@@ -39,6 +39,11 @@ expect($action === 'DescribeRecordFilterList' && $params['RecordStatus'] === ['D
     $params['RecordValue'] === '192.0.2.21' && $params['Offset'] === 25 &&
     $params['SortField'] === 'updated_on' && $params['SortType'] === 'DESC', 'DNSPod retains filter and sort inputs');
 
+$pod->getDomainRecords(1, 15, null, null, null, null, null, null, 'TTL', 'asc');
+[$action, $params] = $podClient->calls[2];
+expect($action === 'DescribeRecordList' && $params['Limit'] === 15 && $params['SortField'] === 'ttl' &&
+    $params['SortType'] === 'ASC', 'DNSPod sorts TTL across pages');
+
 $ali = new AliyunDns(['AccessKeyId' => 'fixture', 'AccessKeySecret' => 'fixture', 'domain' => 'example.test']);
 $aliClient = new class extends Aliyun {
     public array $params = [];

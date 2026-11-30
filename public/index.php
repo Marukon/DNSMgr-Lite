@@ -13,7 +13,7 @@ require dirname(__DIR__) . '/app/Lite/web.php';
 require dirname(__DIR__) . '/app/Lite/batch.php';
 
 ini_set('display_errors', '0');
-header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
@@ -22,6 +22,7 @@ $route = $_GET['r'] ?? parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 if (!is_string($route) || $route === '/index.php') $route = '/';
 $method = $_SERVER['REQUEST_METHOD'];
 $api = str_starts_with($route, '/api/');
+$recordDialog = $route === '/record/edit' && ($_GET['dialog'] ?? '') === '1';
 $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
 $secure = $secure || str_starts_with((string) getenv('DNSMGR_BASE_URL'), 'https://');
 $user = null;
@@ -57,12 +58,14 @@ try {
     require dirname(__DIR__) . '/app/Lite/panel.php';
 } catch (Problem $e) {
     if ($api) reply(['code' => -1, 'msg' => $e->getMessage()], $e->status === 422 || $e->status === 502 ? 200 : $e->status);
+    if ($recordDialog) reply(['error' => $e->getMessage()], $e->status);
     http_response_code($e->status);
     render('error', '操作未完成', ['message' => $e->getMessage(), 'user' => $user, 'route' => $route]);
 } catch (Throwable $e) {
     // 避免在 HTTP 响应或生产日志里回显凭据及上游请求 URL。
     error_log('DNSMgr Lite: ' . get_class($e) . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
     if ($api) reply(['code' => -1, 'msg' => '面板暂时无法处理此请求。'], 500);
+    if ($recordDialog) reply(['error' => '请求未完成，请检查后再试。'], 500);
     http_response_code(500);
     $message = $e instanceof RuntimeException && str_starts_with($e->getMessage(), '尚未初始化。')
         ? '请先在服务器执行 php bin/dnsmgr.php init 用户名。'

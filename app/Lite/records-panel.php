@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 use app\lib\DnsHelper;
 use app\Lite\Problem;
-use function app\Lite\{batch, go, href, textValue};
+use function app\Lite\{batch, go, href, reply, textValue};
 
 $zone = $dns->zone($user, $id);
 $provider = $providers[$zone['type']];
@@ -37,21 +37,55 @@ if ($route === '/record/batch') {
 if ($route === '/record/edit') {
     $rid = textValue($_GET, 'rid');
     $editing = $rid !== '';
+    $dialog = $recordDialog;
     $error = null;
     if ($post) {
         try {
             $op = textValue($data, 'intent', 'save');
-            if ($op === 'remark' && !$editing) throw new Problem('请先保存记录。');
-            $dns->mutate($user, $zone, $op === 'remark' ? 'remark' : ($editing ? 'update' : 'add'), ['recordid' => $rid] + $data);
-            go($return, '解析记录已保存。');
+            $action = match ($op) {
+                'remark' => 'remark',
+                'pause', 'open' => 'status',
+                'delete' => 'delete',
+                'save' => $editing ? 'update' : 'add',
+                default => throw new Problem('不支持此记录操作。'),
+            };
+            if (!$editing && $action !== 'add') throw new Problem('请先保存记录。');
+            $input = ['recordid' => $rid] + ($action === 'status' ? ['status' => $op === 'open' ? '1' : '0'] : []) + $data;
+            $result = $dns->mutate($user, $zone, $action, $input, true);
+            if (!$dialog) go($return, '解析记录已保存。');
+            if ($action === 'delete') reply(['removed' => true]);
+
+            try {
+                $row = $dns->savedRecord($zone, $action, $input, $result);
+            } catch (Throwable $e) {
+                // The provider already confirmed the write; a failed readback must not invite resubmission.
+                error_log('DNSMgr Lite record readback: ' . get_class($e) . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+                $row = null;
+            }
+            if (!$row) reply(['row' => null]);
+            ob_start();
+            require __DIR__ . '/views/record-row.php';
+            reply(['row' => ob_get_clean()]);
         } catch (Problem $e) {
+            if ($dialog) reply(['error' => $e->getMessage()], $e->status);
             http_response_code($e->status);
             $error = $e->getMessage();
         }
     }
     $old = $editing ? $dns->record($zone, $rid) : [];
+    $task = textValue($_GET, 'task');
+    $confirm = $editing && in_array($task, ['open', 'pause', 'delete'], true);
+    if ($dialog) {
+        header('Content-Type: text/html; charset=utf-8');
+        require __DIR__ . '/views/' . ($confirm ? 'record-task.php' : 'record-fields.php');
+        return;
+    }
+    if ($confirm) {
+        $view('record-edit', '确认记录操作', compact('task', 'old', 'zone', 'id', 'rid', 'dialog', 'error', 'provider'));
+        return;
+    }
     $view('record-edit', $editing ? '编辑解析记录' : '添加解析记录',
-        compact('zone', 'provider', 'lines', 'minTTL', 'old', 'rid', 'error', 'id', 'editing', 'data'));
+        compact('zone', 'provider', 'lines', 'minTTL', 'old', 'rid', 'error', 'id', 'editing', 'data', 'dialog'));
     return;
 }
 $filters = [];
@@ -59,5 +93,18 @@ foreach (['keyword', 'subdomain', 'type', 'line', 'status'] as $key) {
     $value = textValue($_GET, $key);
     if ($value !== '') $filters[$key] = $value;
 }
-$result = $dns->records($zone, $filters, ($page - 1) * $size, $size);
-$view('records', '解析记录', compact('zone', 'provider', 'lines', 'filters', 'result', 'page', 'size', 'id', 'admin'));
+$pageSizes = [10, 15, 25, 50, $zone['type'] === 'jdcloud' ? 99 : 100];
+$size = (int) textValue($_GET, 'size', '25');
+if (!in_array($size, $pageSizes, true)) $size = 25;
+$sortLabels = ['Name' => '主机记录', 'Type' => '类型', 'Value' => '记录值', 'TTL' => 'TTL'];
+if ($provider['status']) $sortLabels['Status'] = '状态';
+$order = textValue($_GET, 'order');
+[$sortName, $sortOrder] = array_pad(explode('.', $order, 2), 2, '');
+if (!isset($sortLabels[$sortName]) || !in_array($sortOrder, ['asc', 'desc'], true)) $order = $sortName = $sortOrder = '';
+$query = $filters + ['size' => $size, 'order' => $order];
+
+$result = $dns->records($zone, $filters + compact('sortName', 'sortOrder'), ($page - 1) * $size, $size);
+$pageCount = max(1, (int) ceil($result['total'] / $size));
+if ($page > $pageCount) go(href('/records', ['id' => $id, 'page' => $pageCount] + $query));
+$view('records', '解析记录', compact('zone', 'provider', 'lines', 'filters', 'result', 'page', 'size', 'id', 'admin',
+    'pageSizes', 'sortLabels', 'order', 'sortName', 'sortOrder', 'query', 'pageCount'));

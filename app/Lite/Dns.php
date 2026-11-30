@@ -183,15 +183,24 @@ final class Dns
     {
         $spec = DnsHelper::getList()[$zone['type']];
         $dns = $this->model($zone, $zone);
-        $args = [intdiv($offset, max(1, $size)) + 1, $size];
+        $sort = textValue($input, 'sortName');
+        $descending = strtolower(textValue($input, 'sortOrder')) === 'desc';
+        $nativeSort = $api ? ['Name', 'Type', 'LineName', 'Value', 'UpdateTime'] : match ($zone['type']) {
+            'dnspod' => ['Name', 'Type', 'Value', 'TTL'],
+            'huawei' => ['Name', 'Type'],
+            'cloudflare', 'tencenteo' => ['Name', 'Type', 'Value'],
+            default => [],
+        };
+        $localSort = !$api && in_array($sort, ['Name', 'Type', 'Value', 'TTL', 'Status'], true)
+            && ($spec['page'] || !in_array($sort, $nativeSort, true));
+        $args = [$localSort ? 1 : intdiv($offset, max(1, $size)) + 1, $size];
         foreach (['keyword', 'subdomain', 'value', 'type', 'line', 'status'] as $key) {
             $value = textValue($input, $key);
             $args[] = $key === 'line' && array_key_exists('line', $input) ? $value : ($value === '' ? null : $value);
         }
         if ($spec['sort']) {
-            $sort = textValue($input, 'sortName');
-            $args[] = in_array($sort, ['Name', 'Type', 'LineName', 'Value', 'UpdateTime'], true) ? $sort : null;
-            $args[] = strtolower(textValue($input, 'sortOrder')) === 'desc' ? 'desc' : 'asc';
+            $args[] = !$localSort && in_array($sort, $nativeSort, true) ? $sort : null;
+            $args[] = $descending ? 'desc' : 'asc';
         }
         $result = $dns->getDomainRecords(...$args);
         if ($result === false) $this->reject($dns, '读取解析记录失败', $zone);
@@ -200,11 +209,32 @@ final class Dns
         }
         $lines = cache('lines') ?? [];
         $rows = $result['list'];
+        if ($localSort && !$spec['page']) {
+            // An explicit sort must apply across pages, including when the provider cannot sort that field.
+            $last = (int) ceil($result['total'] / $size);
+            for ($page = 2; $page <= $last; $page++) {
+                $args[0] = $page;
+                $part = $dns->getDomainRecords(...$args);
+                if ($part === false) $this->reject($dns, '读取解析记录失败', $zone);
+                if (!$part['list']) break;
+                array_push($rows, ...$part['list']);
+            }
+        }
+        if ($localSort) {
+            usort($rows, static function (array $a, array $b) use ($sort, $descending): int {
+                $left = $a[$sort] ?? '';
+                $right = $b[$sort] ?? '';
+                $compare = $sort === 'TTL' || $sort === 'Status'
+                    ? (int) $left <=> (int) $right
+                    : strnatcasecmp(self::valueText($left), self::valueText($right));
+                return $descending ? -$compare : $compare;
+            });
+        }
         foreach ($rows as &$row) {
             $row['LineName'] ??= $lines[$row['Line'] ?? '']['name'] ?? ($row['Line'] ?? '');
         }
         unset($row);
-        if ($spec['page']) {
+        if ($spec['page'] || $localSort) {
             if ($api) return $rows;
             $result['total'] = count($rows);
             $rows = array_slice($rows, $offset, $size);
@@ -240,7 +270,15 @@ final class Dns
         throw new Problem('当前域名没有这条解析记录。', 404);
     }
 
-    public function mutate(array $user, array $zone, string $action, array $input): void
+    public static function editorTypes(string $provider, ?string $existing = null): array
+    {
+        $types = ['A','AAAA','CNAME','MX','TXT','NS','SRV','CAA','PTR','HTTPS','SVCB','SOA','DS','TLSA','NAPTR','SSHFP','URI','DNAME'];
+        if (DnsHelper::supportsRecordType($provider, 'ALIAS')) $types[] = 'ALIAS';
+        if ($existing !== null && !in_array($existing, $types, true)) $types[] = $existing;
+        return $types;
+    }
+
+    public function mutate(array $user, array $zone, string $action, array $input, bool $editor = false): mixed
     {
         $dns = $this->model($zone, $zone);
         $spec = DnsHelper::getList()[$zone['type']];
@@ -254,6 +292,9 @@ final class Dns
                 $name = textValue($input, 'name');
                 $type = strtoupper(textValue($input, 'type'));
                 $value = textValue($input, 'value');
+                if ($editor && !in_array($type, self::editorTypes($zone['type'], $old['Type'] ?? null), true)) {
+                    throw new Problem('请从下拉框选择记录类型。');
+                }
                 if (!preg_match('/^(?:@|(?:[\p{L}\p{N}\p{M}_-]+|\*)(?:\.[\p{L}\p{N}\p{M}_-]+)*\.?)$/uD', $name)
                     || strlen($name) > 253 || !preg_match('/^[A-Z][A-Z0-9]{0,15}$/D', $type)
                     || $value === '' || strlen($value) > 16384
@@ -306,6 +347,90 @@ final class Dns
         if (!$ok) $this->reject($dns, '解析操作失败', $zone);
         $actions = ['add' => '添加解析', 'update' => '修改解析', 'delete' => '删除解析', 'status' => '切换状态', 'remark' => '修改备注'];
         $this->db->audit((int) $user['id'], $actions[$action], $zone['name'], $detail);
+        return $ok;
+    }
+
+    public function savedRecord(array $zone, string $action, array $input, mixed $result): ?array
+    {
+        $dns = $this->model($zone, $zone);
+        $previous = textValue($input, 'recordid');
+        if ($action === 'remark' || $action === 'status') {
+            return $this->withLineName($this->record($zone, $previous, $dns));
+        }
+
+        $name = textValue($input, 'name');
+        $type = strtoupper(textValue($input, 'type'));
+        $value = textValue($input, 'value');
+        $mx = intValue($input, 'mx', 1, 0, 65535);
+        $host = self::hostKey($name, $zone['name']);
+        $wanted = self::valueKey($value, $type);
+        $matches = static function (array $row) use ($zone, $host, $type, $wanted, $mx): bool {
+            return isset($row['Name'], $row['Type'], $row['Value'])
+                && strtoupper((string) $row['Type']) === $type
+                && self::hostKey($row['Name'], $zone['name']) === $host
+                && self::valueKey($row['Value'], $type) === $wanted
+                && ($type !== 'MX' || !isset($row['MX']) || (int) $row['MX'] === $mx);
+        };
+
+        $ids = array_unique(array_filter([$result, $previous],
+            static fn ($id) => (is_string($id) || is_int($id)) && DnsHelper::isSafeRecordId($id)));
+        foreach ($ids as $id) {
+            $row = $dns->getDomainRecordInfo((string) $id);
+            if ($row && isset($row['Domain']) && self::zoneName($row['Domain']) === self::zoneName($zone['name']) && $matches($row)) {
+                return $this->withLineName($row);
+            }
+        }
+
+        // Some providers return only success or derive record IDs from the value.
+        $rows = [];
+        $localPage = DnsHelper::getList()[$zone['type']]['page'];
+        for ($page = 1; ; $page++) {
+            $result = $dns->getSubDomainRecords($host, $page, self::PAGE_SIZE, $type);
+            if ($result === false) break;
+            foreach ($result['list'] as $row) {
+                $id = $row['RecordId'] ?? null;
+                if (!DnsHelper::isSafeRecordId($id) || !$matches($row)) continue;
+                if (in_array((string) $id, array_map('strval', $ids), true)) return $this->withLineName($row);
+                $rows[(string) $id] = $row;
+            }
+            if ($localPage || $page * self::PAGE_SIZE >= $result['total'] || !$result['list']) break;
+        }
+        if (count($rows) > 1 && ($line = textValue($input, 'line')) !== '') {
+            $rows = array_filter($rows, static fn ($row) => (string) ($row['Line'] ?? '') === $line);
+        }
+        return count($rows) === 1 ? $this->withLineName(reset($rows)) : null;
+    }
+
+    private function withLineName(array $row): array
+    {
+        $line = $row['Line'] ?? '';
+        $row['LineName'] ??= (cache('lines') ?? [])[$line]['name'] ?? $line;
+        return $row;
+    }
+
+    private static function hostKey(string $name, string $domain): string
+    {
+        $name = mb_strtolower(rtrim($name, '.'));
+        $zone = mb_strtolower(rtrim($domain, '.'));
+        if ($name === $zone || $name === '@') return '@';
+        return $zone !== '' && str_ends_with($name, '.' . $zone)
+            ? substr($name, 0, -strlen($zone) - 1)
+            : $name;
+    }
+
+    private static function valueKey(mixed $value, string $type): array
+    {
+        $value = self::valueText($value);
+        $values = in_array($type, ['A', 'AAAA'], true) ? preg_split('/[\r\n,]+/', $value) : [$value];
+        foreach ($values as &$entry) {
+            $entry = trim($entry);
+            if (in_array($type, ['CNAME','MX','NS','PTR','ALIAS','DNAME'], true)) $entry = strtolower(rtrim($entry, '.'));
+            if ($type === 'TXT' && str_starts_with($entry, '"') && str_ends_with($entry, '"')) $entry = substr($entry, 1, -1);
+            if (in_array($type, ['A','AAAA'], true) && ($binary = inet_pton($entry)) !== false) $entry = inet_ntop($binary);
+        }
+        unset($entry);
+        sort($values, SORT_STRING);
+        return $values;
     }
 
     public static function valueText(mixed $value): string

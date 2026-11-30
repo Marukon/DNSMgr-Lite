@@ -1,4 +1,4 @@
-<?php use function app\Lite\{csrfField, e, href, tablePages}; ?>
+<?php use function app\Lite\{assetUrl, csrfField, e, href, tablePages}; ?>
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -6,8 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title) ?> · DNSMgr Lite</title>
     <link rel="icon" href="/logo.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/style.css">
-    <script src="/app.js" defer></script>
+    <link rel="stylesheet" href="<?= e(assetUrl('style.css')) ?>">
+    <script src="<?= e(assetUrl('app.js')) ?>" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">跳到主要内容</a>

@@ -28,6 +28,18 @@ function href(string $path, array $query = []): string
     return '/index.php?' . http_build_query(['r' => $path] + $query, '', '&', PHP_QUERY_RFC3986);
 }
 
+function queryFields(array $query): void
+{
+    foreach ($query as $name => $value) {
+        echo '<input type="hidden" name="' . e($name) . '" value="' . e($value) . '">';
+    }
+}
+
+function assetUrl(string $file): string
+{
+    return '/' . $file . '?v=' . filemtime(dirname(__DIR__, 2) . '/public/' . $file);
+}
+
 function absoluteUrl(string $relative): string
 {
     $base = getenv('DNSMGR_BASE_URL');
