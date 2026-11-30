@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use app\Lite\Auth;
 use app\Lite\Dns;
+use app\Lite\MigrationWeb;
 use app\Lite\Problem;
 use app\Lite\Store;
 use function app\Lite\{go, href, render, reply, verifyCsrf};
@@ -24,7 +25,23 @@ $api = str_starts_with($route, '/api/');
 $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
 $secure = $secure || str_starts_with((string) getenv('DNSMGR_BASE_URL'), 'https://');
 $user = null;
+$startSession = static function () use ($secure): void {
+    session_name('dnsmgr_lite');
+    if (!session_start(['use_strict_mode' => true, 'use_only_cookies' => true,
+        'cookie_httponly' => true, 'cookie_samesite' => 'Lax', 'cookie_secure' => $secure])) {
+        throw new Problem('会话存储不可用，请检查 PHP session.save_path 的写入权限。', 503);
+    }
+};
+
 try {
+    if ($route === '/migrate') {
+        if (!in_array($method, ['GET', 'POST'], true)) throw new Problem('不支持此请求方法。', 405);
+        $startSession();
+        MigrationWeb::handle($method, $secure);
+        return;
+    }
+    if ($route === '/' && $method === 'GET' && MigrationWeb::offer($secure)) go(href('/migrate'));
+
     $db = Store::open();
     $auth = new Auth($db);
     $dns = new Dns($db, $auth);
@@ -33,11 +50,7 @@ try {
         require dirname(__DIR__) . '/app/Lite/api.php';
         exit;
     }
-    session_name('dnsmgr_lite');
-    if (!session_start(['use_strict_mode' => true, 'use_only_cookies' => true,
-        'cookie_httponly' => true, 'cookie_samesite' => 'Lax', 'cookie_secure' => $secure])) {
-        throw new Problem('会话存储不可用，请检查 PHP session.save_path 的写入权限。', 503);
-    }
+    $startSession();
     $user = $auth->sessionUser();
     if (!in_array($method, ['GET', 'POST'], true)) throw new Problem('不支持此请求方法。', 405);
     if ($method === 'POST') verifyCsrf();
