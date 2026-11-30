@@ -197,34 +197,10 @@ class huawei implements DnsInterface
     //获取解析线路列表
     public function getRecordLine()
     {
-        $file_path = app()->getBasePath().'data'.DIRECTORY_SEPARATOR.'huawei_line.json';
-        $content = file_get_contents($file_path);
-        $data = json_decode($content, true);
-        if ($data) {
-            return $data;
-            $list = [$data['DEFAULT']['id'] => ['name' => $data['DEFAULT']['zh'], 'parent' => null]];
-            $this->processLineList($list, $data['ISP'], null, 1, 1);
-            $this->processLineList($list, $data['REGION'], null, null, 1);
-            //file_put_contents($file_path, json_encode($list, JSON_UNESCAPED_UNICODE));
-            return $list;
-        }
-        return false;
-    }
-
-    private function processLineList(&$list, $line_list, $parent, $rootId = null, $rootName = null)
-    {
-        foreach ($line_list as $row) {
-            if ($rootId && $rootId !== 1) {
-                $row['id'] = $rootId.'_'.$row['id'];
-            }
-            if ($rootName && $rootName !== 1) {
-                $row['zh'] = $rootName.'_'.$row['zh'];
-            }
-            $list[$row['id']] = ['name' => $row['zh'], 'parent' => $parent];
-            if (isset($row['children']) && !empty($row['children'])) {
-                $this->processLineList($list, $row['children'], $row['id'], $rootId === 1 ? $row['id'] : $rootId, $rootName === 1 ? $row['zh'] : $rootName);
-            }
-        }
+        $content = file_get_contents(dirname(__DIR__, 2) . '/data/huawei_line.json');
+        if ($content === false) return false;
+        $lines = json_decode($content, true);
+        return is_array($lines) && $lines ? $lines : false;
     }
 
     //获取域名概览信息

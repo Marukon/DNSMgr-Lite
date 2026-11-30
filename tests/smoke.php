@@ -92,3 +92,5 @@ foreach (['123456.test', '123456.TEST.', '123456.789'] as $numericZone) {
 expect(app\Lite\Dns::zoneName("123456.test\t") === null, 'control characters still invalid');
 expect(app\Lite\Dns::zoneName('123456..test') === null, 'empty label still invalid');
 echo "Numeric ASCII zones and malformed-label rejection passed.\n";
+
+require __DIR__ . '/provider-records.php';

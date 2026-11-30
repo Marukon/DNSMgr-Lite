@@ -71,4 +71,4 @@ PowerDNS 和 Technitium 使用稳定记录 ID；从旧版切换后，先重新�
 
 ## 本地检查
 
-运行 `php tests/smoke.php` 可检查适配器加载、核心迁移映射与非空数据库保护。采用 Apache-2.0 许可，保留上游项目历史和 [LICENSE](LICENSE)。
+运行 `php tests/smoke.php` 可检查适配器加载、解析列表、线路和写入路径，以及迁移和非空数据库保护。采用 Apache-2.0 许可，保留上游项目历史和 [LICENSE](LICENSE)。

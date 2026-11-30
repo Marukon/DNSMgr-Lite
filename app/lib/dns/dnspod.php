@@ -66,8 +66,7 @@ class dnspod implements DnsInterface
     public function getDomainRecords($PageNumber = 1, $PageSize = 20, $KeyWord = null, $SubDomain = null, $Value = null, $Type = null, $Line = null, $Status = null, $SortField = null, $SortOrder = 'asc')
     {
         $offset = ($PageNumber - 1) * $PageSize;
-        $groupid = request()->post('groupid');
-        if (!isNullOrEmpty($Status) || !isNullOrEmpty($Value) || !empty($groupid)) {
+        if (!isNullOrEmpty($Status) || !isNullOrEmpty($Value)) {
             $action = 'DescribeRecordFilterList';
             $param = ['Domain' => $this->domain, 'Offset' => $offset, 'Limit' => $PageSize, 'RecordValue' => $Value];
             if (!isNullOrEmpty($SubDomain)) $param['SubDomain'] = $SubDomain;
@@ -79,7 +78,6 @@ class dnspod implements DnsInterface
             }
             if (!isNullOrEmpty($Type)) $param['RecordType'] = [$this->convertType($Type)];
             if (!isNullOrEmpty($Line)) $param['RecordLine'] = [$Line];
-            if (!empty($groupid)) $param['GroupId'] = [intval($groupid)];
         } else {
             $action = 'DescribeRecordList';
             $param = ['Domain' => $this->domain, 'Subdomain' => $SubDomain, 'RecordType' => $this->convertType($Type), 'RecordLineId' => $Line, 'Keyword' => $KeyWord, 'Offset' => $offset, 'Limit' => $PageSize];

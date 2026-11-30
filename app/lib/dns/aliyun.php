@@ -72,10 +72,6 @@ class aliyun implements DnsInterface
             $Status = $Status == '1' ? 'Enable' : 'Disable';
             $param += ['Status' => $Status];
         }
-        $groupid = request()->post('groupid');
-        if (!empty($groupid)) {
-            $param += ['GroupId' => $groupid];
-        }
         $allowedSort = ['Name' => 'RR', 'Type' => 'Type', 'LineName' => 'Line', 'Value' => 'Value', 'UpdateTime' => 'UpdateDate'];
         if ($SortField && isset($allowedSort[$SortField])) {
             $param += [

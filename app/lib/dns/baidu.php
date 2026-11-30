@@ -153,7 +153,7 @@ class baidu implements DnsInterface
     {
         $params = ['rr' => $Name, 'type' => $this->convertType($Type), 'value' => $Value, 'line' => $Line, 'ttl' => intval($TTL), 'description' => $Remark];
         if ($Type == 'MX') $params['priority'] = intval($MX);
-        $query = ['clientToken' => getSid()];
+        $query = ['clientToken' => random(32)];
         return $this->send_reuqest('POST', '/v1/dns/zone/'.$this->domain.'/record', $query, $params);
     }
 
@@ -162,7 +162,7 @@ class baidu implements DnsInterface
     {
         $params = ['rr' => $Name, 'type' => $this->convertType($Type), 'value' => $Value, 'line' => $Line, 'ttl' => intval($TTL), 'description' => $Remark];
         if ($Type == 'MX') $params['priority'] = intval($MX);
-        $query = ['clientToken' => getSid()];
+        $query = ['clientToken' => random(32)];
         if (!$this->checkRecordId($RecordId)) return false;
         return $this->send_reuqest('PUT', '/v1/dns/zone/'.$this->domain.'/record/'.$RecordId, $query, $params);
     }
@@ -176,7 +176,7 @@ class baidu implements DnsInterface
     //删除解析记录
     public function deleteDomainRecord($RecordId)
     {
-        $query = ['clientToken' => getSid()];
+        $query = ['clientToken' => random(32)];
         if (!$this->checkRecordId($RecordId)) return false;
         return $this->send_reuqest('DELETE', '/v1/dns/zone/'.$this->domain.'/record/'.$RecordId, $query);
     }
@@ -185,7 +185,7 @@ class baidu implements DnsInterface
     public function setDomainRecordStatus($RecordId, $Status)
     {
         $Status = $Status == '1' ? 'enable' : 'disable';
-        $query = [$Status => '', 'clientToken' => getSid()];
+        $query = [$Status => '', 'clientToken' => random(32)];
         if (!$this->checkRecordId($RecordId)) return false;
         return $this->send_reuqest('PUT', '/v1/dns/zone/'.$this->domain.'/record/'.$RecordId, $query);
     }
@@ -227,7 +227,7 @@ class baidu implements DnsInterface
 
     public function addDomain($Domain)
     {
-        $query = ['clientToken' => getSid(), 'name' => $Domain];
+        $query = ['clientToken' => random(32), 'name' => $Domain];
         $res = $this->send_reuqest('POST', '/v1/dns/zone', null, $query);
         if ($res) {
             $data = $this->getDomainInfo($Domain);
