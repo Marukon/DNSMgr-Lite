@@ -21,16 +21,22 @@ $line = (string) $field('line', $old['Line'] ?? $defaultLine);
             <?php endforeach ?>
         </select></div>
     </div>
-    <div class="field"><label for="record-value">记录值</label><textarea id="record-value" name="value" rows="3" required spellcheck="false"><?= e($field('value', app\Lite\Dns::valueText($old['Value'] ?? ''))) ?></textarea></div>
+    <div class="field"><label for="record-value">记录值</label><textarea id="record-value" name="value" rows="3" required spellcheck="false" aria-describedby="record-value-hint"><?= e($field('value', app\Lite\Dns::valueText($old['Value'] ?? ''))) ?></textarea><small id="record-value-hint" data-record-value-hint></small></div>
     <div class="two">
         <div class="field"><label for="record-line">线路</label><?php if ($lines): ?><select id="record-line" name="line">
             <?php if (!array_key_exists($line, $lines)): ?><option value="<?= e($line) ?>"><?= e($line ?: '默认') ?></option><?php endif ?>
             <?php foreach ($lines as $key => $item): ?><option value="<?= e($key) ?>" <?= (string) $key === $line ? 'selected' : '' ?>><?= e($item['name']) ?></option><?php endforeach ?>
         </select><?php else: ?><input id="record-line" name="line" value="<?= e($line) ?>"><?php endif ?></div>
-        <label>TTL（秒）<input name="ttl" type="number" required min="<?= max(1, $minTTL) ?>" value="<?= e($field('ttl', $old['TTL'] ?? max(600, $minTTL))) ?>"></label>
+        <div class="field"><label for="record-ttl">TTL（秒）</label><input id="record-ttl" name="ttl" type="number" required min="<?= max(1, $minTTL) ?>" value="<?= e($field('ttl', $old['TTL'] ?? max(600, $minTTL))) ?>">
+            <div class="ttl-presets" data-ttl-presets data-min-ttl="<?= max(1, $minTTL) ?>">
+                <?php foreach ([60 => '1分钟', 600 => '10分钟', 3600 => '1小时', 86400 => '1天'] as $sec => $label): if ($sec >= max(1, $minTTL)): ?>
+                    <button type="button" class="secondary ttl-chip" data-ttl-value="<?= e($sec) ?>"><?= e($label) ?></button>
+                <?php endif; endforeach ?>
+            </div>
+        </div>
     </div>
     <div class="two">
-        <label>MX 优先级 <small>仅 MX 使用</small><input name="mx" type="number" min="0" max="65535" value="<?= e($field('mx', $old['MX'] ?? 1)) ?>"></label>
+        <label data-record-field="mx">MX 优先级 <small>仅 MX 使用</small><input name="mx" type="number" min="0" max="65535" value="<?= e($field('mx', $old['MX'] ?? 1)) ?>"></label>
         <?php if ($provider['weight']): ?><label>权重<input name="weight" type="number" min="0" max="2147483647" value="<?= e($field('weight', $old['Weight'] ?? 0)) ?>"></label><?php endif ?>
     </div>
     <?php if ($zone['type'] === 'qingcloud'): ?><label>解析模式<select name="mode"><?php foreach ([1 => '普通', 2 => '轮询', 3 => '权重'] as $mode => $caption): ?>

@@ -7,6 +7,15 @@
     <div class="section-bar"><h2>域名列表 <span class="count" data-live-count="zones"><?= e($result['total']) ?></span></h2>
         <search><form action="/index.php" method="get" class="inline" data-live-search="zones">
             <label class="sr" for="search-zone">搜索域名</label><input id="search-zone" type="search" name="q" placeholder="搜索域名" value="<?= e($word) ?>" autocorrect="off" autocapitalize="none" spellcheck="false">
+            <?php if (count($accounts) > 1): ?>
+            <label class="sr" for="filter-account">筛选 DNS 账户</label>
+            <select id="filter-account" name="aid">
+                <option value="">全部账户</option>
+                <?php foreach ($accounts as $account): ?>
+                    <option value="<?= e($account['id']) ?>" <?= (int) $aid === (int) $account['id'] ? 'selected' : '' ?>><?= e($account['name']) ?></option>
+                <?php endforeach ?>
+            </select>
+            <?php endif ?>
             <button class="secondary">搜索</button>
         </form></search>
     </div>
@@ -29,6 +38,6 @@
         </tr><?php endforeach ?></tbody></table>
     </div>
     <?php endif ?>
-    <?php tablePages('/', ['q' => $word], $page, $result['total'], $size) ?>
+    <?php tablePages('/', array_filter(['q' => $word, 'aid' => $aid ?: '']), $page, $result['total'], $size) ?>
     </div>
 </section>

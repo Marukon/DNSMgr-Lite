@@ -16,7 +16,21 @@
     <?= csrfField() ?><h2 id="member-title"><?= $person ? '编辑成员' : '添加成员' ?></h2>
     <label>用户名<input name="username" required maxlength="64" value="<?= e($person['username'] ?? '') ?>"></label>
     <label>密码 <small><?= $person ? '留空保留原密码' : '至少 12 字节' ?></small><input type="password" name="password" <?= $person ? '' : 'required' ?> minlength="12" autocomplete="new-password"></label>
-    <div class="field"><label for="member-domains">允许访问的域名 <small>每行一个，填写工作台中的域名</small></label><textarea id="member-domains" name="domains" rows="4" spellcheck="false"><?= e(implode("\n", $domains)) ?></textarea></div>
+    <div class="field">
+        <label for="member-domains">允许访问的域名 <small>勾选工作台域名，或下方每行补充</small></label>
+        <?php if ($allDomains): ?>
+        <div class="domain-picker" role="group" aria-label="选择允许访问的域名">
+            <?php foreach ($allDomains as $domainName): ?>
+                <label class="check"><input type="checkbox" name="domain_list[]" value="<?= e($domainName) ?>" <?= in_array($domainName, $domains, true) ? 'checked' : '' ?>><span class="mono"><?= e($domainName) ?></span></label>
+            <?php endforeach ?>
+        </div>
+        <details><summary class="hint">或每行输入域名</summary>
+            <textarea id="member-domains" name="domains" rows="3" spellcheck="false" placeholder="example.com"></textarea>
+        </details>
+        <?php else: ?>
+            <textarea id="member-domains" name="domains" rows="4" spellcheck="false"><?= e(implode("\n", $domains)) ?></textarea>
+        <?php endif ?>
+    </div>
     <label class="check"><input type="checkbox" name="enabled" <?= ($person['status'] ?? 1) ? 'checked' : '' ?>> 允许登录</label>
     <label class="check"><input type="checkbox" name="api" <?= ($person['is_api'] ?? 0) ? 'checked' : '' ?>> 允许使用 DNS API</label>
     <button>保存成员</button>

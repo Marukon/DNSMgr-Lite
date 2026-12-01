@@ -26,6 +26,9 @@ if ($route === '/record/batch') {
         return;
     }
     $result = batch($dns, $user, $zone, $ids, $action, $data);
+    if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch') {
+        reply($result);
+    }
     if ($result['failed']) {
         $view('batch-result', '批量操作结果', ['result' => $result, 'back' => $return]);
         return;
@@ -33,7 +36,6 @@ if ($route === '/record/batch') {
     go($return, $result['message']);
 }
 
-[$lines, $minTTL] = $dns->metadata($zone);
 if ($route === '/record/edit') {
     $rid = textValue($_GET, 'rid');
     $editing = $rid !== '';
@@ -77,17 +79,24 @@ if ($route === '/record/edit') {
     $confirm = $editing && in_array($task, ['open', 'pause', 'delete'], true);
     if ($dialog) {
         header('Content-Type: text/html; charset=utf-8');
-        require __DIR__ . '/views/' . ($confirm ? 'record-task.php' : 'record-fields.php');
+        if ($confirm) {
+            require __DIR__ . '/views/record-task.php';
+        } else {
+            [$lines, $minTTL] = $dns->metadata($zone);
+            require __DIR__ . '/views/record-fields.php';
+        }
         return;
     }
     if ($confirm) {
         $view('record-edit', '确认记录操作', compact('task', 'old', 'zone', 'id', 'rid', 'dialog', 'error', 'provider'));
         return;
     }
+    [$lines, $minTTL] = $dns->metadata($zone);
     $view('record-edit', $editing ? '编辑解析记录' : '添加解析记录',
         compact('zone', 'provider', 'lines', 'minTTL', 'old', 'rid', 'error', 'id', 'editing', 'data', 'dialog'));
     return;
 }
+[$lines, $minTTL] = $dns->metadata($zone, isset($_GET['refresh_meta']));
 $filters = [];
 foreach (['keyword', 'subdomain', 'type', 'line', 'status'] as $key) {
     $value = textValue($_GET, $key);
@@ -106,5 +115,5 @@ $query = $filters + ['size' => $size, 'order' => $order];
 $result = $dns->records($zone, $filters + compact('sortName', 'sortOrder'), ($page - 1) * $size, $size);
 $pageCount = max(1, (int) ceil($result['total'] / $size));
 if ($page > $pageCount) go(href('/records', ['id' => $id, 'page' => $pageCount] + $query));
-$view('records', '解析记录', compact('zone', 'provider', 'lines', 'filters', 'result', 'page', 'size', 'id', 'admin',
+$view('records', '解析记录', compact('zone', 'provider', 'lines', 'minTTL', 'filters', 'result', 'page', 'size', 'id', 'admin',
     'pageSizes', 'sortLabels', 'order', 'sortName', 'sortOrder', 'query', 'pageCount'));

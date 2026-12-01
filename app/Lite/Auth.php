@@ -22,6 +22,19 @@ final class Auth
         return $user;
     }
 
+    public static function clientIp(): string
+    {
+        if (getenv('DNSMGR_TRUST_PROXY') === '1') {
+            foreach (['HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR'] as $header) {
+                $raw = $_SERVER[$header] ?? '';
+                if (!is_string($raw) || $raw === '') continue;
+                $first = trim(explode(',', $raw)[0]);
+                if (filter_var($first, FILTER_VALIDATE_IP)) return $first;
+            }
+        }
+        return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    }
+
     public function login(string $name, string $password, string $otp, string $remote): void
     {
         $now = time();

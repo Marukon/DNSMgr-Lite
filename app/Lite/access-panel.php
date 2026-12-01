@@ -64,6 +64,12 @@ if ($route === '/people') {
         if (!is_string($pass)) throw new Problem('密码格式无效。');
         $hash = $pass === '' && $id ? null : Auth::password($pass);
         $domains = preg_split('/\R/', textValue($data, 'domains'), flags: PREG_SPLIT_NO_EMPTY);
+        $picked = $data['domain_list'] ?? [];
+        if (is_array($picked)) {
+            foreach ($picked as $item) {
+                if (is_string($item)) $domains[] = $item;
+            }
+        }
         $scopes = [];
         foreach ($domains as $domain) {
             if (trim($domain) === '') continue;
@@ -97,13 +103,24 @@ if ($route === '/people') {
     }
     $members = $db->all('SELECT id, username, level, status, is_api FROM user ORDER BY level DESC,id');
     $domains = $id ? array_column($db->all('SELECT domain FROM permission WHERE uid = ? ORDER BY domain', [$id]), 'domain') : [];
-    $view('people', '访问权限', compact('members', 'person', 'domains', 'id'));
+    $allDomains = array_column($db->all('SELECT name FROM domain ORDER BY name'), 'name');
+    $view('people', '访问权限', compact('members', 'person', 'domains', 'allDomains', 'id'));
     return;
 }
 if (isset($user['only_domain'])) throw new Problem('临时会话仅管理授权域名。', 403);
-$where = $admin ? '' : ' WHERE log.uid = ?';
-$params = $admin ? [] : [$user['id']];
-$total = $db->one('SELECT count(*) AS n FROM log' . $where, $params)['n'];
+$word = textValue($_GET, 'q');
+$conditions = [];
+$params = [];
+if (!$admin) {
+    $conditions[] = 'log.uid = ?';
+    $params[] = $user['id'];
+}
+if ($word !== '') {
+    $conditions[] = '(instr(lower(log.domain), lower(?)) > 0 OR instr(lower(log.action), lower(?)) > 0 OR instr(lower(log.data), lower(?)) > 0 OR instr(lower(coalesce(user.username, "")), lower(?)) > 0)';
+    array_push($params, $word, $word, $word, $word);
+}
+$where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+$total = $db->one('SELECT count(*) AS n FROM log LEFT JOIN user ON user.id = log.uid' . $where, $params)['n'];
 $logs = $db->all('SELECT log.*, user.username FROM log LEFT JOIN user ON user.id = log.uid' . $where .
     ' ORDER BY log.id DESC LIMIT ? OFFSET ?', [...$params, $size, ($page - 1) * $size]);
-$view('log', '活动日志', compact('logs', 'total', 'page', 'size'));
+$view('log', '活动日志', compact('logs', 'total', 'word', 'page', 'size'));

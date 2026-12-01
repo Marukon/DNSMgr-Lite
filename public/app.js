@@ -1,3 +1,48 @@
+const notice = document.querySelector('[data-notice]');
+if (notice) {
+  const dismiss = () => notice.remove();
+  notice.querySelector('[data-notice-close]')?.addEventListener('click', dismiss);
+  setTimeout(dismiss, 5000);
+}
+
+const VALUE_HINTS = {
+  A: {placeholder: '192.0.2.1', hint: '填写 IPv4 地址'},
+  AAAA: {placeholder: '2001:db8::1', hint: '填写 IPv6 地址'},
+  CNAME: {placeholder: 'target.example.com', hint: '填写目标域名'},
+  MX: {placeholder: 'mail.example.com', hint: '填写邮件服务器域名，并设置 MX 优先级'},
+  TXT: {placeholder: 'v=spf1 include:example.com ~all', hint: '填写文本内容，如 SPF、DKIM 或验证串'},
+  NS: {placeholder: 'ns1.example.com', hint: '填写权威域名服务器地址'},
+  SRV: {placeholder: '10 5 5060 sip.example.com', hint: '格式：优先级 权重 端口 目标主机'},
+  CAA: {placeholder: '0 issue "letsencrypt.org"', hint: '格式：标记 标签 "CA 域名"'},
+};
+
+function initRecordForm(root) {
+  const typeSelect = root?.querySelector('select[name="type"]');
+  const valueInput = root?.querySelector('[name="value"]');
+  const valueHint = root?.querySelector('[data-record-value-hint]');
+  const mxField = root?.querySelector('[data-record-field="mx"]');
+  const syncType = () => {
+    const kind = typeSelect?.value || '';
+    if (mxField) mxField.hidden = kind !== 'MX';
+    const meta = VALUE_HINTS[kind];
+    if (valueInput) valueInput.placeholder = meta ? meta.placeholder : '';
+    if (valueHint) valueHint.textContent = meta ? meta.hint : '';
+  };
+  if (typeSelect) {
+    typeSelect.addEventListener('change', syncType);
+    syncType();
+  }
+  root?.querySelectorAll('[data-ttl-value]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const ttlInput = root.querySelector('[name="ttl"]');
+      if (ttlInput) ttlInput.value = chip.dataset.ttlValue;
+    });
+  });
+}
+document.querySelectorAll('.measure form, .split form').forEach((form) => {
+  if (form.querySelector('select[name="type"]')) initRecordForm(form);
+});
+
 document.querySelectorAll('[data-record-list]').forEach((form) => {
   const all = form.querySelector('[data-select-all]');
   const count = form.querySelector('[data-selected-count]');
@@ -20,13 +65,10 @@ document.querySelectorAll('[data-record-list]').forEach((form) => {
   sync();
 });
 
-document.addEventListener('change', (event) => {
-  const pageSize = event.target.closest('[data-page-size] select');
-  if (pageSize) pageSize.form.requestSubmit();
-});
+let refreshRecords = null;
 
 function enableCopy(root) {
-  if (navigator.clipboard) root?.querySelectorAll('[data-record-copy]').forEach((button) => { button.hidden = false; });
+  if (navigator.clipboard) root?.querySelectorAll('[data-record-copy], [data-host-copy]').forEach((button) => { button.hidden = false; });
 }
 
 document.querySelectorAll('form[data-live-search]').forEach((form) => {
@@ -114,10 +156,10 @@ document.querySelectorAll('form[data-live-search]').forEach((form) => {
     }
   };
 
-  const execute = async () => {
-    const url = buildUrl();
+  const execute = async (targetUrl = null, force = false) => {
+    const url = targetUrl ? new URL(targetUrl, location.href) : buildUrl();
     const query = url.searchParams.toString();
-    if (query === lastQuery) return;
+    if (!force && query === lastQuery) return;
     pending?.abort();
     const request = new AbortController();
     pending = request;
@@ -145,11 +187,21 @@ document.querySelectorAll('form[data-live-search]').forEach((form) => {
     }
   };
 
+  if (mode === 'records') {
+    refreshRecords = (targetUrl = location.href, force = false) => execute(targetUrl, force);
+  }
+
   const schedule = () => {
     clearTimeout(timer);
-    timer = setTimeout(execute, delay);
+    timer = setTimeout(() => execute(), delay);
   };
 
+  form.querySelectorAll('select').forEach((select) => {
+    select.addEventListener('change', () => {
+      clearTimeout(timer);
+      execute();
+    });
+  });
   input.addEventListener('compositionstart', () => {
     composing = true;
     clearTimeout(timer);
@@ -162,10 +214,47 @@ document.querySelectorAll('form[data-live-search]').forEach((form) => {
     if (composing || event.isComposing) return;
     schedule();
   });
-  form.addEventListener('submit', () => {
+  form.addEventListener('submit', (event) => {
     clearTimeout(timer);
-    pending?.abort();
+    if (mode === 'records' || mode === 'zones' || mode === 'log') {
+      event.preventDefault();
+      execute(null, true);
+    } else {
+      pending?.abort();
+    }
   });
+});
+
+document.addEventListener('change', (event) => {
+  const pageSize = event.target.closest('[data-page-size] select');
+  if (!pageSize) return;
+  if (refreshRecords) {
+    const url = new URL(pageSize.form.action);
+    url.search = new URLSearchParams(new FormData(pageSize.form)).toString();
+    refreshRecords(url.toString(), true);
+  } else {
+    pageSize.form.requestSubmit();
+  }
+});
+
+document.addEventListener('submit', (event) => {
+  const jump = event.target.closest('.record-jump');
+  if (jump && refreshRecords) {
+    event.preventDefault();
+    const url = new URL(jump.action);
+    url.search = new URLSearchParams(new FormData(jump)).toString();
+    refreshRecords(url.toString(), true);
+    return;
+  }
+  const sortForm = event.target.closest('#record-sort-form');
+  if (sortForm && refreshRecords && event.submitter?.name === 'order') {
+    event.preventDefault();
+    const params = new URLSearchParams(new FormData(sortForm));
+    params.set('order', event.submitter.value);
+    const url = new URL(sortForm.action);
+    url.search = params.toString();
+    refreshRecords(url.toString(), true);
+  }
 });
 
 const editor = document.querySelector('[data-record-editor]');
@@ -247,7 +336,114 @@ if (editor && typeof editor.showModal === 'function') {
     }
   }
 
+  const batchProgress = document.querySelector('[data-batch-progress]');
+
+  async function runBatch(action, extra = {}) {
+    const boxes = [...list.querySelectorAll('input[name="records[]"]:checked')];
+    if (!boxes.length) return;
+    const ids = boxes.map((item) => item.value);
+    const csrf = list.querySelector('input[name="csrf"]')?.value || '';
+    const buttons = [...list.querySelectorAll('[data-record-action]')];
+    buttons.forEach((b) => { b.disabled = true; });
+    const chunkSize = 5;
+    let done = 0;
+    let success = 0;
+    const failed = [];
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const slice = ids.slice(i, i + chunkSize);
+      if (batchProgress) batchProgress.textContent = `正在处理 ${done} / ${ids.length}…`;
+      const body = new FormData();
+      body.append('csrf', csrf);
+      body.append('action', action);
+      if (action === 'delete') body.append('confirm', '1');
+      for (const [k, v] of Object.entries(extra)) body.append(k, String(v));
+      slice.forEach((id) => body.append('records[]', id));
+      try {
+        const res = await fetch(list.action, {method: 'POST', body, headers: {'X-Requested-With': 'fetch'}});
+        if (res.redirected) {
+          location.assign(res.url);
+          return;
+        }
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || '批量操作失败');
+        success += Number(json.success || 0);
+        if (Array.isArray(json.failed)) failed.push(...json.failed);
+      } catch (err) {
+        failed.push({message: err.message || '请求失败'});
+      }
+      done += slice.length;
+    }
+    if (batchProgress) batchProgress.textContent = '';
+    if (refreshRecords) await refreshRecords(location.href, true);
+    if (failed.length) {
+      notify(`已完成 ${success} 条，失败 ${failed.length} 条。`, true);
+    } else {
+      notify(`已完成 ${success} 条记录。`);
+    }
+  }
+
+  list.addEventListener('submit', (event) => {
+    const action = event.submitter?.value;
+    if (!action) return;
+    event.preventDefault();
+    if (action === 'delete') {
+      const selectedCount = list.querySelectorAll('input[name="records[]"]:checked').length;
+      if (!selectedCount) return;
+      const taskTemplate = document.querySelector('template[data-record-task-template]');
+      if (taskTemplate) {
+        invoker = event.submitter;
+        scroll = {top: window.scrollY, left: window.scrollX, behavior: 'instant'};
+        heading.textContent = '批量删除解析记录';
+        const fragment = taskTemplate.content.cloneNode(true);
+        const form = fragment.querySelector('form');
+        form.dataset.batchSubmit = 'delete';
+        form.querySelector('p').textContent = `将从 DNS 厂商处删除所选 ${selectedCount} 条解析记录。`;
+        form.querySelectorAll('[data-task-verb]').forEach((node) => { node.textContent = '删除'; });
+        form.querySelector('[data-task-submit]').classList.add('danger');
+        fields.replaceChildren(fragment);
+        status('');
+        editor.showModal();
+        fields.querySelector('[autofocus]')?.focus();
+        return;
+      }
+    }
+    runBatch(action);
+  });
+
   document.addEventListener('click', async (event) => {
+    const pageLink = event.target.closest('[data-record-pager] .record-page-links a');
+    if (pageLink && refreshRecords && !event.defaultPrevented && event.button === 0 &&
+        !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      refreshRecords(pageLink.href, true);
+      return;
+    }
+    const batchRemarkBtn = event.target.closest('[data-batch-remark]');
+    if (batchRemarkBtn) {
+      const tpl = document.querySelector('template[data-record-batch-remark-template]');
+      if (!tpl) return;
+      invoker = batchRemarkBtn;
+      scroll = {top: window.scrollY, left: window.scrollX, behavior: 'instant'};
+      heading.textContent = '批量修改备注';
+      const fragment = tpl.content.cloneNode(true);
+      fragment.querySelector('form').dataset.batchSubmit = 'remark';
+      fields.replaceChildren(fragment);
+      initRecordForm(fields);
+      status('');
+      editor.showModal();
+      fields.querySelector('[autofocus]')?.focus();
+      return;
+    }
+    const copyHost = event.target.closest('[data-host-copy]');
+    if (copyHost) {
+      try {
+        await navigator.clipboard.writeText(copyHost.closest('.record-host').querySelector('a').textContent);
+        notify('已复制主机记录。');
+      } catch {
+        notify('无法访问剪贴板。');
+      }
+      return;
+    }
     const copy = event.target.closest('[data-record-copy]');
     if (copy) {
       try {
@@ -265,12 +461,99 @@ if (editor && typeof editor.showModal === 'function') {
     invoker = link;
     scroll = {top: window.scrollY, left: window.scrollX, behavior: 'instant'};
     heading.textContent = link.dataset.recordDialog;
+    const url = new URL(link.href);
+    const task = url.searchParams.get('task');
+    const rowEl = link.closest('.record-row');
+    let record = null;
+    if (rowEl?.dataset.record) {
+      try { record = JSON.parse(rowEl.dataset.record); } catch {}
+    }
+    url.searchParams.set('dialog', '1');
+
+    const formTemplate = document.querySelector('template[data-record-form-template]');
+    const remarkTemplate = document.querySelector('template[data-record-remark-template]');
+    const taskTemplate = document.querySelector('template[data-record-task-template]');
+
+    if (task && record && taskTemplate) {
+      const verb = {open: '启用', pause: '暂停', delete: '删除'}[task];
+      if (verb) {
+        const fragment = taskTemplate.content.cloneNode(true);
+        const form = fragment.querySelector('form');
+        const actionUrl = new URL(url);
+        actionUrl.searchParams.delete('task');
+        form.action = actionUrl.toString();
+        form.setAttribute('aria-label', verb + '解析记录');
+        form.querySelector('input[name="intent"]').value = task;
+        form.querySelectorAll('[data-task-verb]').forEach((node) => { node.textContent = verb; });
+        form.querySelector('[data-task-name]').textContent = record.name;
+        form.querySelector('[data-task-type]').textContent = record.type;
+        form.querySelector('[data-task-submit]').classList.toggle('danger', task === 'delete');
+        fields.replaceChildren(fragment);
+        status('');
+        editor.showModal();
+        fields.querySelector('[autofocus]')?.focus();
+        return;
+      }
+    }
+
+    if (!task && formTemplate && (record || !url.searchParams.get('rid'))) {
+      const fragment = formTemplate.content.cloneNode(true);
+      const wrap = fragment.querySelector('.record-dialog-forms');
+      const form = wrap.querySelector('form');
+      form.action = url.toString();
+      if (record) {
+        const setSelect = (name, value, fallbackLabel) => {
+          const select = form.querySelector(`select[name="${name}"]`);
+          if (!select) {
+            const input = form.querySelector(`[name="${name}"]`);
+            if (input) input.value = value;
+            return;
+          }
+          const text = String(value);
+          if (![...select.options].some((opt) => opt.value === text)) {
+            select.add(new Option(fallbackLabel || text, text));
+          }
+          select.value = text;
+        };
+        const setField = (name, value) => {
+          const input = form.querySelector(`[name="${name}"]`);
+          if (input) input.value = value ?? '';
+        };
+        setField('name', record.name);
+        setSelect('type', record.type);
+        setField('value', record.value);
+        setSelect('line', record.line, record.line || '默认');
+        setField('ttl', record.ttl);
+        setField('mx', record.mx);
+        setField('weight', record.weight);
+        setField('mode', record.mode);
+        setField('remark', record.remark);
+        if (remarkTemplate) {
+          const stack = document.createElement('div');
+          stack.className = 'stack';
+          const remarkFragment = remarkTemplate.content.cloneNode(true);
+          const remarkForm = remarkFragment.querySelector('form');
+          remarkForm.action = url.toString();
+          remarkForm.querySelector('[name="remark"]').value = record.remark ?? '';
+          stack.append(remarkFragment);
+          wrap.append(stack);
+        }
+      }
+      fields.replaceChildren(fragment);
+      initRecordForm(fields);
+      status('');
+      editor.showModal();
+      const target = link.dataset.recordFocus
+        ? fields.querySelector('#record-remark')
+        : fields.querySelector('[autofocus], [name="name"]');
+      target?.focus();
+      return;
+    }
+
     fields.replaceChildren();
     status('正在读取…');
     editor.showModal();
 
-    const url = new URL(link.href);
-    url.searchParams.set('dialog', '1');
     const request = new AbortController();
     opening = request;
     try {
@@ -280,6 +563,7 @@ if (editor && typeof editor.showModal === 'function') {
       const content = await response.text();
       if (!editor.open || opening !== request) return;
       fields.innerHTML = content;
+      initRecordForm(fields);
       status('');
       const target = link.dataset.recordFocus
         ? fields.querySelector('#record-remark')
@@ -312,6 +596,13 @@ if (editor && typeof editor.showModal === 'function') {
     if (saving) return;
 
     const form = event.target;
+    if (form.dataset.batchSubmit) {
+      const action = form.dataset.batchSubmit;
+      const extra = action === 'remark' ? {remark: form.querySelector('[name="remark"]')?.value ?? ''} : {};
+      editor.close();
+      runBatch(action, extra);
+      return;
+    }
     const data = new FormData(form);
     const controls = [...editor.querySelectorAll('input, select, textarea, button')].filter((input) => !input.disabled);
     saving = true;
@@ -343,7 +634,10 @@ if (editor && typeof editor.showModal === 'function') {
         return;
       }
       if (!saved.row) {
-        notify('厂商已保存，暂未读回更新后的记录。请稍后刷新查看。', true);
+        notify('厂商已保存，正在重新读取记录…');
+        if (refreshRecords) {
+          setTimeout(() => { refreshRecords(location.href, true); }, 1500);
+        }
         return;
       }
       const fragment = document.createElement('tbody');

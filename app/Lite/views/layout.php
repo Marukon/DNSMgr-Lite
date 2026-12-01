@@ -4,6 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
     <title><?= e($title) ?> · DNSMgr Lite</title>
     <link rel="icon" href="/logo.svg" type="image/svg+xml">
     <link rel="stylesheet" href="<?= e(assetUrl('style.css')) ?>">
@@ -34,7 +35,7 @@
     </div>
 </header>
 <main class="shell <?= empty($user) ? 'narrow auth' : '' ?>" id="main">
-    <?php if ($notice): ?><p class="notice" role="status"><?= e($notice) ?></p><?php endif ?>
+    <?php if ($notice): ?><div class="notice" role="status" data-notice><span><?= e($notice) ?></span><button type="button" class="notice-close" data-notice-close aria-label="关闭提示">×</button></div><?php endif ?>
     <?php require $folder . '/' . $view . '.php'; ?>
 </main>
 <footer class="shell footer"><span>DNSMgr Lite</span><span>个人 DNS 工作台 <a class="muted-link" href="https://github.com/Marukon/DNSMgr-Lite" target="_blank" rel="noopener">GitHub</a></span></footer>

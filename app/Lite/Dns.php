@@ -59,10 +59,14 @@ final class Dns
         return (bool) preg_match('/(secret|token|password|pass$|api_?key|private)/i', $key);
     }
 
-    public function zones(array $user, string $keyword, int $offset, int $limit): array
+    public function zones(array $user, string $keyword, int $offset, int $limit, int $aid = 0): array
     {
         $filter = ' WHERE instr(lower(d.name), lower(?)) > 0';
         $params = [$keyword];
+        if ($aid > 0) {
+            $filter .= ' AND d.aid = ?';
+            $params[] = $aid;
+        }
         if (isset($user['only_domain'])) {
             $filter .= ' AND d.id = ?';
             $params[] = $user['only_domain'];
@@ -162,19 +166,28 @@ final class Dns
         return new $class(array_replace($config, ['domain' => $zone['name'] ?? null, 'domainid' => $zone['thirdid'] ?? null]));
     }
 
-    public function metadata(array $zone): array
+    private static function cacheTtl(): int
+    {
+        $raw = getenv('DNSMGR_CACHE_TTL');
+        if ($raw === false || $raw === '') return 86400;
+        $ttl = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 31536000]]);
+        return $ttl === false ? 86400 : $ttl;
+    }
+
+    public function metadata(array $zone, bool $refresh = false): array
     {
         $model = $this->model($zone, $zone);
-        $lines = cache('lines');
+        $ttlSeconds = self::cacheTtl();
+        $lines = $refresh || $ttlSeconds === 0 ? null : cache('lines');
         if ($lines === null) {
             $lines = $model->getRecordLine();
             if ($lines === false) $this->reject($model, '读取解析线路失败', $zone);
-            cache('lines', $lines, 3600);
+            if ($ttlSeconds > 0) cache('lines', $lines, $ttlSeconds);
         }
-        $ttl = cache('minTTL');
+        $ttl = $refresh || $ttlSeconds === 0 ? null : cache('minTTL');
         if ($ttl === null) {
             $ttl = (int) $model->getMinTTL();
-            cache('minTTL', $ttl, 3600);
+            if ($ttlSeconds > 0) cache('minTTL', $ttl, $ttlSeconds);
         }
         return [$lines, $ttl];
     }
@@ -211,7 +224,7 @@ final class Dns
         $rows = $result['list'];
         if ($localSort && !$spec['page']) {
             // An explicit sort must apply across pages, including when the provider cannot sort that field.
-            $last = (int) ceil($result['total'] / $size);
+            $last = min(10, (int) ceil($result['total'] / $size));
             for ($page = 2; $page <= $last; $page++) {
                 $args[0] = $page;
                 $part = $dns->getDomainRecords(...$args);
@@ -345,6 +358,11 @@ final class Dns
                 throw new Problem('操作不受支持。', 404);
         }
         if (!$ok) $this->reject($dns, '解析操作失败', $zone);
+        if ($action === 'add') {
+            $this->db->run('UPDATE domain SET recordcount = recordcount + 1 WHERE id = ?', [$zone['id']]);
+        } elseif ($action === 'delete') {
+            $this->db->run('UPDATE domain SET recordcount = MAX(0, recordcount - 1) WHERE id = ?', [$zone['id']]);
+        }
         $actions = ['add' => '添加解析', 'update' => '修改解析', 'delete' => '删除解析', 'status' => '切换状态', 'remark' => '修改备注'];
         $this->db->audit((int) $user['id'], $actions[$action], $zone['name'], $detail);
         return $ok;

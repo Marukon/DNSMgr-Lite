@@ -23,7 +23,7 @@ if ($route === '/login') {
         try {
             $password = $data['password'] ?? '';
             if (!is_string($password)) throw new Problem('参数格式有误。');
-            $auth->login(textValue($data, 'username'), $password, textValue($data, 'code'), $_SERVER['REMOTE_ADDR'] ?? '');
+            $auth->login(textValue($data, 'username'), $password, textValue($data, 'code'), Auth::clientIp());
             go(href('/'));
         } catch (Problem $e) {
             http_response_code($e->status);
@@ -53,8 +53,10 @@ $size = 25;
 switch ($route) {
     case '/':
     case '/domain':
-        $result = $dns->zones($user, $word, ($page - 1) * $size, $size);
-        $view('zones', '域名', compact('result', 'word', 'page', 'size', 'admin', 'providers'));
+        $aid = intValue($_GET, 'aid', 0, 0, PHP_INT_MAX);
+        $result = $dns->zones($user, $word, ($page - 1) * $size, $size, $aid);
+        $accounts = $db->all('SELECT DISTINCT a.id, a.type, a.name FROM account a JOIN domain d ON d.aid = a.id ORDER BY a.id');
+        $view('zones', '域名', compact('result', 'word', 'aid', 'accounts', 'page', 'size', 'admin', 'providers'));
         return;
 
     case '/accounts':

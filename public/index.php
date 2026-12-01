@@ -28,7 +28,14 @@ $secure = $secure || str_starts_with((string) getenv('DNSMGR_BASE_URL'), 'https:
 $user = null;
 $startSession = static function () use ($secure): void {
     session_name('dnsmgr_lite');
+    if (ini_get('session.save_handler') === 'files') {
+        $sessionDir = getenv('DNSMGR_SESSION_PATH') ?: dirname(Store::defaultPath()) . '/sessions';
+        if ((is_dir($sessionDir) || (!file_exists($sessionDir) && @mkdir($sessionDir, 0700, true))) && is_writable($sessionDir)) {
+            session_save_path($sessionDir);
+        }
+    }
     if (!session_start(['use_strict_mode' => true, 'use_only_cookies' => true,
+        'cookie_lifetime' => 31536000, 'gc_maxlifetime' => 31536000,
         'cookie_httponly' => true, 'cookie_samesite' => 'Lax', 'cookie_secure' => $secure])) {
         throw new Problem('会话存储不可用，请检查 PHP session.save_path 的写入权限。', 503);
     }
