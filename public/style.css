@@ -271,7 +271,8 @@ tbody tr:hover { background: #f6f9ff; }
 .error { color: #8c251d; background: #fff2f0; }
 .token { display: block; background: var(--canvas); padding: .75rem; border-radius: .35rem; overflow-wrap: anywhere; }
 summary { cursor: pointer; }
-.footer { margin-block: 1rem; color: var(--muted); border-block-start: 1px solid var(--edge); padding-block: .95rem; font-size: .8rem; display: flex; justify-content: space-between; }
+.footer { margin-block: 1rem; color: var(--muted); border-block-start: 1px solid var(--edge); padding-block: .95rem; font-size: .8rem; display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; }
+[aria-busy="true"] { opacity: .65; transition: opacity .15s ease; }
 :focus-visible { outline: 3px solid #285ee9; outline-offset: 3px; }
 .sr, .skip:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 .skip:focus { position: absolute; z-index: 2; background: white; padding: .6rem; inset: .4rem auto auto .4rem; }

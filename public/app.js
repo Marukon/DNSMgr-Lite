@@ -20,8 +20,153 @@ document.querySelectorAll('[data-record-list]').forEach((form) => {
   sync();
 });
 
-const pageSize = document.querySelector('[data-page-size] select');
-pageSize?.addEventListener('change', () => pageSize.form.requestSubmit());
+document.addEventListener('change', (event) => {
+  const pageSize = event.target.closest('[data-page-size] select');
+  if (pageSize) pageSize.form.requestSubmit();
+});
+
+function enableCopy(root) {
+  if (navigator.clipboard) root?.querySelectorAll('[data-record-copy]').forEach((button) => { button.hidden = false; });
+}
+
+document.querySelectorAll('form[data-live-search]').forEach((form) => {
+  const mode = form.dataset.liveSearch;
+  const input = form.querySelector('input[type="search"]');
+  if (!input) return;
+
+  const delay = mode === 'zones' ? 180 : 420;
+  let timer = 0;
+  let composing = false;
+  let pending = null;
+
+  const buildUrl = () => {
+    const url = new URL(form.action);
+    const params = new URLSearchParams();
+    for (const [key, raw] of new FormData(form)) {
+      const value = String(raw);
+      if (value.trim() !== '' || key === 'r' || key === 'id' || key === 'browse') {
+        params.append(key, value);
+      }
+    }
+    url.search = params.toString();
+    return url;
+  };
+
+  let lastQuery = buildUrl().searchParams.toString();
+
+  const busyTarget = () => mode === 'records'
+    ? document.querySelector('.records-panel')
+    : document.querySelector(`[data-live-region="${mode}"]`);
+
+  const applyResponse = (doc) => {
+    if (mode === 'records') {
+      const total = document.querySelector('[data-record-total]');
+      const nextTotal = doc.querySelector('[data-record-total]');
+      if (total && nextTotal) {
+        total.textContent = nextTotal.textContent;
+        total.toggleAttribute('data-unfiltered', nextTotal.hasAttribute('data-unfiltered'));
+      }
+      const empty = document.querySelector('[data-record-empty]');
+      const nextEmpty = doc.querySelector('[data-record-empty]');
+      if (empty && nextEmpty) {
+        empty.hidden = nextEmpty.hidden;
+        empty.replaceChildren(...nextEmpty.cloneNode(true).childNodes);
+      }
+      const list = document.querySelector('[data-record-list]');
+      const nextList = doc.querySelector('[data-record-list]');
+      const rows = list?.querySelector('[data-record-rows]');
+      const nextRows = nextList?.querySelector('[data-record-rows]');
+      if (list && nextList && rows && nextRows) {
+        list.hidden = nextList.hidden;
+        rows.replaceChildren(...nextRows.cloneNode(true).children);
+        enableCopy(rows);
+        list.dispatchEvent(new Event('record-change'));
+      }
+      const pager = document.querySelector('[data-record-pager]');
+      const nextPager = doc.querySelector('[data-record-pager]');
+      if (pager && nextPager) {
+        pager.dataset.page = nextPager.dataset.page;
+        pager.dataset.size = nextPager.dataset.size;
+        pager.replaceChildren(...nextPager.cloneNode(true).children);
+      }
+      const sortForm = document.getElementById('record-sort-form');
+      const nextSortForm = doc.getElementById('record-sort-form');
+      if (sortForm && nextSortForm) {
+        sortForm.replaceChildren(...nextSortForm.cloneNode(true).children);
+      }
+      const filterLinks = form.querySelector('[data-record-filter-links]');
+      const nextFilterLinks = doc.querySelector('[data-record-filter-links]');
+      if (filterLinks && nextFilterLinks) {
+        filterLinks.replaceChildren(...nextFilterLinks.cloneNode(true).children);
+      }
+      return;
+    }
+
+    const region = document.querySelector(`[data-live-region="${mode}"]`);
+    const nextRegion = doc.querySelector(`[data-live-region="${mode}"]`);
+    if (region && nextRegion) {
+      region.replaceChildren(...nextRegion.cloneNode(true).children);
+    }
+    const count = document.querySelector(`[data-live-count="${mode}"]`);
+    const nextCount = doc.querySelector(`[data-live-count="${mode}"]`);
+    if (count && nextCount) {
+      count.textContent = nextCount.textContent;
+    }
+  };
+
+  const execute = async () => {
+    const url = buildUrl();
+    const query = url.searchParams.toString();
+    if (query === lastQuery) return;
+    pending?.abort();
+    const request = new AbortController();
+    pending = request;
+    const target = busyTarget();
+    target?.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch(url, {signal: request.signal});
+      if (response.redirected) {
+        location.assign(response.url);
+        return;
+      }
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const html = await response.text();
+      if (pending !== request) return;
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      applyResponse(doc);
+      lastQuery = query;
+      history.replaceState(null, '', url);
+    } catch (error) {
+      if (request.signal.aborted) return;
+      const feedback = document.querySelector('[data-record-feedback]');
+      if (feedback) feedback.textContent = '实时搜索暂时失败，可点击按钮重试。';
+    } finally {
+      if (pending === request) target?.removeAttribute('aria-busy');
+    }
+  };
+
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(execute, delay);
+  };
+
+  input.addEventListener('compositionstart', () => {
+    composing = true;
+    clearTimeout(timer);
+  });
+  input.addEventListener('compositionend', () => {
+    composing = false;
+    schedule();
+  });
+  input.addEventListener('input', (event) => {
+    if (composing || event.isComposing) return;
+    schedule();
+  });
+  form.addEventListener('submit', () => {
+    clearTimeout(timer);
+    pending?.abort();
+  });
+});
 
 const editor = document.querySelector('[data-record-editor]');
 if (editor && typeof editor.showModal === 'function') {
@@ -52,9 +197,6 @@ if (editor && typeof editor.showModal === 'function') {
   const pager = document.querySelector('[data-record-pager]');
   const rows = list.querySelector('[data-record-rows]');
 
-  function enableCopy(root) {
-    if (navigator.clipboard) root.querySelectorAll('[data-record-copy]').forEach((button) => { button.hidden = false; });
-  }
   enableCopy(rows);
 
   function updateRange(delta) {

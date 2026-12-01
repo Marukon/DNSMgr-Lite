@@ -4,12 +4,13 @@
     <?php if ($admin): ?><a class="button" href="<?= e(href('/accounts')) ?>">添加域名 <span aria-hidden="true">↗</span></a><?php endif ?>
 </div>
 <section class="panel">
-    <div class="section-bar"><h2>域名列表 <span class="count"><?= e($result['total']) ?></span></h2>
-        <search><form action="/index.php" method="get" class="inline">
-            <label class="sr" for="search-zone">搜索域名</label><input id="search-zone" type="search" name="q" placeholder="搜索域名" value="<?= e($word) ?>">
+    <div class="section-bar"><h2>域名列表 <span class="count" data-live-count="zones"><?= e($result['total']) ?></span></h2>
+        <search><form action="/index.php" method="get" class="inline" data-live-search="zones">
+            <label class="sr" for="search-zone">搜索域名</label><input id="search-zone" type="search" name="q" placeholder="搜索域名" value="<?= e($word) ?>" autocorrect="off" autocapitalize="none" spellcheck="false">
             <button class="secondary">搜索</button>
         </form></search>
     </div>
+    <div data-live-region="zones">
     <?php if (!$result['rows']): ?>
         <div class="empty"><span class="empty-mark" aria-hidden="true">◎</span><h3><?= $word ? '没有匹配的域名' : '暂无域名' ?></h3>
             <p><?= $word ? '试试更短的关键词。' : ($admin ? '先添加 DNS 账户，再导入要管理的域名。' : '管理员分配域名后，这里会显示可用列表。') ?></p>
@@ -29,4 +30,5 @@
     </div>
     <?php endif ?>
     <?php tablePages('/', ['q' => $word], $page, $result['total'], $size) ?>
+    </div>
 </section>

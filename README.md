@@ -1,5 +1,7 @@
 # DNSMgr Lite
 
+仓库地址：[https://github.com/Marukon/DNSMgr-Lite](https://github.com/Marukon/DNSMgr-Lite)
+
 从 [彩虹聚合 DNS 管理系统](https://github.com/netcccyun/dnsmgr) 派生的个人 DNS 工作台。添加 DNS 厂商账户，导入域名，在同一界面查询、添加、编辑、启停和批量删除解析记录。保留 Cloudflare 普通 DNS 及代理开关、原项目的 22 个 DNS 适配器，以及成员的域名权限、动态口令和操作日志。部分厂商不提供启停、线路、权重或备注；操作按厂商能力显示。
 
 个人版移除了容灾切换、定时切换、证书申请与部署、CF 优选 IP 和域名分类，也移除了计划任务、自动通知、内置更新、MCP、QQ 机器人及 Cloudflare 非 DNS 工具入口。精简界面保留单条增改和批量启停／删除，旧版的跨域批量编辑、记录分组、别名和文件导入入口已移除。解析由原厂商托管；从面板移除一个域名时，厂商侧的区域与记录保持原样。

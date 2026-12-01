@@ -7,10 +7,10 @@
 </div>
 <section class="panel records-panel">
     <div class="section-bar records-toolbar"><h2 id="records-list-heading">解析记录 <span class="count" data-record-total <?= $filters ? '' : 'data-unfiltered' ?>><?= e($result['total']) ?></span></h2>
-        <search><form class="inline record-filters" action="/index.php" method="get">
+        <search><form class="inline record-filters" action="/index.php" method="get" data-live-search="records">
             <input type="hidden" name="r" value="/records"><input type="hidden" name="id" value="<?= e($id) ?>">
             <?php queryFields(['size' => $size] + array_intersect_key($filters, array_flip(['subdomain', 'line', 'status']))); ?>
-            <label class="sr" for="search-record">按主机记录或值搜索</label><input id="search-record" name="keyword" type="search" placeholder="主机记录或值" value="<?= e($filters['keyword'] ?? '') ?>">
+            <label class="sr" for="search-record">按主机记录或值搜索</label><input id="search-record" name="keyword" type="search" placeholder="主机记录或值" value="<?= e($filters['keyword'] ?? '') ?>" autocorrect="off" autocapitalize="none" spellcheck="false">
             <label class="sr" for="filter-type">记录类型</label><select id="filter-type" name="type"><option value="">所有类型</option>
                 <?php foreach (['A','AAAA','CNAME','MX','TXT','NS','SRV','CAA','HTTPS','ALIAS'] as $kind): ?>
                     <option <?= ($filters['type'] ?? '') === $kind ? 'selected' : '' ?>><?= e($kind) ?></option>
@@ -24,8 +24,10 @@
                     <option value="<?= e($option) ?>" <?= $option === $order ? 'selected' : '' ?>><?= e($label . ' · ' . $caption) ?></option>
                 <?php endforeach; endforeach ?>
             </select><button class="secondary">筛选</button>
+            <span class="inline" data-record-filter-links>
             <?php if ($order !== ''): ?><a class="record-sort-reset" href="<?= e(href('/records', ['id' => $id, 'size' => $size] + $filters)) ?>">清除排序</a><?php endif ?>
             <?php if ($filters): ?><a href="<?= e(href('/records', ['id' => $id, 'size' => $size, 'order' => $order])) ?>">重置</a><?php endif ?>
+            </span>
         </form></search>
     </div>
     <div class="empty" data-record-empty <?= $result['rows'] ? 'hidden' : '' ?>>

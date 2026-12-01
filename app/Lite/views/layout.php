@@ -37,6 +37,6 @@
     <?php if ($notice): ?><p class="notice" role="status"><?= e($notice) ?></p><?php endif ?>
     <?php require $folder . '/' . $view . '.php'; ?>
 </main>
-<footer class="shell footer"><span>DNSMgr Lite</span><span>个人 DNS 工作台</span></footer>
+<footer class="shell footer"><span>DNSMgr Lite</span><span>个人 DNS 工作台 <a class="muted-link" href="https://github.com/Marukon/DNSMgr-Lite" target="_blank" rel="noopener">GitHub</a></span></footer>
 </body>
 </html>
