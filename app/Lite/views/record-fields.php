@@ -5,7 +5,7 @@ $field = static function (string $name, mixed $default = '') use ($data): mixed 
 };
 $action = href('/record/edit', ['id' => $id] + ($editing ? ['rid' => $rid] : []) + ($dialog ? ['dialog' => 1] : []));
 $options = app\Lite\Dns::editorTypes($zone['type'], $old['Type'] ?? null);
-$kind = $field('type', $old['Type'] ?? 'A');
+$kind = $field('type', $old['Type'] ?? 'CNAME');
 $defaultLine = app\lib\DnsHelper::$line_name[$zone['type']]['DEF'] ?? (array_key_first($lines) ?? 'default');
 $line = (string) $field('line', $old['Line'] ?? $defaultLine);
 ?>
