@@ -669,9 +669,305 @@ if (editor && typeof editor.showModal === 'function') {
       notify(previous ? '记录已更新。' : '记录已添加到当前列表。');
     } catch (error) {
       status(error instanceof SyntaxError || error instanceof TypeError ? '未收到保存结果，请先核对记录再重试。' : error.message, true);
-    } finally {
+      } finally {
       saving = false;
       controls.forEach((input) => { input.disabled = false; });
     }
   });
 }
+
+document.querySelectorAll('[data-zone-sort]').forEach((form) => {
+  const tbody = form.querySelector('[data-zone-sort-rows]');
+  const wrap = form.querySelector('.zone-sort-wrap');
+  const status = form.querySelector('[data-zone-sort-status]');
+  if (!tbody) return;
+
+  const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rows = () => [...tbody.querySelectorAll('.zone-sort-row')];
+  let announceTimer = 0;
+
+  const announce = (text) => {
+    if (!status) return;
+    clearTimeout(announceTimer);
+    if (Object.hasOwn(Element.prototype, 'moveBefore')) {
+      if (status.textContent === text) status.textContent = '';
+      status.textContent = text;
+    } else {
+      status.textContent = '';
+      announceTimer = setTimeout(() => { status.textContent = text; }, 60);
+    }
+  };
+
+  const moveRow = (row, reference) => {
+    if (Object.hasOwn(Element.prototype, 'moveBefore')) {
+      tbody.moveBefore(row, reference);
+    } else if (reference) {
+      reference.before(row);
+    } else {
+      tbody.append(row);
+    }
+  };
+
+  const syncRows = () => {
+    const list = rows();
+    const last = list.length - 1;
+    list.forEach((row, index) => {
+      const rank = row.querySelector('[data-zone-rank]');
+      if (rank) rank.textContent = String(index + 1);
+      const topBtn = row.querySelector('[data-zone-move="top"]');
+      const upBtn = row.querySelector('[data-zone-move="up"]');
+      const downBtn = row.querySelector('[data-zone-move="down"]');
+      if (topBtn) topBtn.disabled = index === 0;
+      if (upBtn) upBtn.disabled = index === 0;
+      if (downBtn) downBtn.disabled = index === last;
+    });
+  };
+
+  const finishAnimations = () => {
+    rows().forEach((row) => row.getAnimations().forEach((anim) => anim.finish()));
+  };
+
+  const measureRects = () => {
+    const map = new Map();
+    rows().forEach((row) => map.set(row, row.getBoundingClientRect()));
+    return map;
+  };
+
+  const animateFlip = (beforeRects, draggedRow = null, draggedStartTop = null) => {
+    const list = rows();
+    if (prefersReducedMotion() || list.length > 150) return;
+    list.forEach((row) => {
+      const oldRect = beforeRects.get(row);
+      if (!oldRect) return;
+      const newRect = row.getBoundingClientRect();
+      const startTop = row === draggedRow && draggedStartTop !== null ? draggedStartTop : oldRect.top;
+      const dy = startTop - newRect.top;
+      if (Math.abs(dy) < 0.5) return;
+      row.animate(
+        [{translate: `0 ${dy}px`}, {translate: '0 0'}],
+        {duration: 180, easing: 'cubic-bezier(.2, .8, .2, 1)'}
+      );
+    });
+  };
+
+  const applyButtonMove = (row, direction, triggerBtn = null) => {
+    const list = rows();
+    const index = list.indexOf(row);
+    if (index < 0) return;
+    let targetIndex = index;
+    let reference = null;
+    if (direction === 'top') {
+      if (index === 0) return;
+      targetIndex = 0;
+      reference = list[0];
+    } else if (direction === 'up') {
+      if (index === 0) return;
+      targetIndex = index - 1;
+      reference = list[index - 1];
+    } else if (direction === 'down') {
+      if (index >= list.length - 1) return;
+      targetIndex = index + 1;
+      reference = list[index + 2] ?? null;
+    }
+    finishAnimations();
+    const before = measureRects();
+    moveRow(row, reference);
+    syncRows();
+    row.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    animateFlip(before);
+    if (triggerBtn) {
+      if (!triggerBtn.disabled) {
+        triggerBtn.focus({preventScroll: true});
+      } else {
+        const fallback = row.querySelector(direction === 'down' ? '[data-zone-move="up"]' : '[data-zone-move="down"]');
+        fallback?.focus({preventScroll: true});
+      }
+    }
+    announce(`已将 ${row.dataset.zoneName || '域名'} 移至第 ${targetIndex + 1} 位`);
+  };
+
+  form.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-zone-move]');
+    if (!btn) return;
+    const row = btn.closest('.zone-sort-row');
+    if (row) applyButtonMove(row, btn.dataset.zoneMove, btn);
+  });
+
+  form.addEventListener('keydown', (event) => {
+    const handle = event.target.closest('[data-zone-handle]');
+    if (!handle || !event.altKey) return;
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const row = handle.closest('.zone-sort-row');
+    if (!row) return;
+    applyButtonMove(row, event.key === 'ArrowUp' ? 'up' : 'down');
+    handle.focus({preventScroll: true});
+  });
+
+  let drag = null;
+
+  const clearDropMarker = () => {
+    delete tbody.dataset.drop;
+    tbody.style.removeProperty('--drop-x');
+    tbody.style.removeProperty('--drop-y');
+    tbody.style.removeProperty('--drop-w');
+  };
+
+  const findDropSlot = (clientY) => {
+    const list = rows();
+    const dragIndex = list.indexOf(drag.row);
+    const siblings = list.filter((r) => r !== drag.row);
+    let insertBefore = null;
+    for (const sibling of siblings) {
+      const rect = sibling.getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) {
+        insertBefore = sibling;
+        break;
+      }
+    }
+    const targetIndex = insertBefore ? list.indexOf(insertBefore) : list.length;
+    const isSameSlot = targetIndex === dragIndex || targetIndex === dragIndex + 1;
+    if (isSameSlot) {
+      clearDropMarker();
+      return {reference: drag.row.nextElementSibling, changed: false, targetIndex: dragIndex};
+    }
+    const tbodyRect = tbody.getBoundingClientRect();
+    let y = tbodyRect.bottom;
+    if (insertBefore) {
+      y = insertBefore.getBoundingClientRect().top;
+    } else if (siblings.length) {
+      y = siblings[siblings.length - 1].getBoundingClientRect().bottom;
+    }
+    tbody.dataset.drop = '1';
+    tbody.style.setProperty('--drop-x', `${tbodyRect.left}px`);
+    tbody.style.setProperty('--drop-y', `${y - 1}px`);
+    tbody.style.setProperty('--drop-w', `${tbodyRect.width}px`);
+    const finalIndex = targetIndex > dragIndex ? targetIndex - 1 : targetIndex;
+    return {reference: insertBefore, changed: true, targetIndex: finalIndex};
+  };
+
+  const updateDraggedPosition = () => {
+    if (!drag) return;
+    const scrollDelta = (wrap ? wrap.scrollTop : window.scrollY) - drag.startScroll;
+    const dy = (drag.lastClientY - drag.startY) + scrollDelta;
+    drag.row.style.translate = `0 ${dy}px`;
+    drag.slot = findDropSlot(drag.lastClientY);
+  };
+
+  const autoScrollStep = () => {
+    if (!drag) return;
+    const container = wrap && wrap.scrollHeight > wrap.clientHeight ? wrap : null;
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      const zone = Math.min(48, rect.height / 3);
+      let delta = 0;
+      if (drag.lastClientY < rect.top + zone) {
+        delta = -Math.min(18, Math.max(4, (rect.top + zone - drag.lastClientY) * 0.35));
+      } else if (drag.lastClientY > rect.bottom - zone) {
+        delta = Math.min(18, Math.max(4, (drag.lastClientY - (rect.bottom - zone)) * 0.35));
+      }
+      if (delta !== 0) {
+        container.scrollTop += delta;
+        updateDraggedPosition();
+      }
+    }
+    drag.raf = requestAnimationFrame(autoScrollStep);
+  };
+
+  const endDrag = (commit) => {
+    if (!drag) return;
+    const state = drag;
+    drag = null;
+    cancelAnimationFrame(state.raf);
+    document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerup', onPointerUp);
+    document.removeEventListener('pointercancel', onPointerCancel);
+    document.removeEventListener('keydown', onDragKeyDown);
+    document.documentElement.classList.remove('is-zone-dragging');
+    clearDropMarker();
+
+    const currentTop = state.row.getBoundingClientRect().top;
+    state.row.classList.remove('is-dragged');
+    state.row.style.removeProperty('translate');
+
+    if (commit && state.slot?.changed) {
+      finishAnimations();
+      const before = measureRects();
+      moveRow(state.row, state.slot.reference);
+      syncRows();
+      state.row.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      animateFlip(before, state.row, currentTop);
+      state.handle.focus({preventScroll: true});
+      announce(`已将 ${state.row.dataset.zoneName || '域名'} 移至第 ${state.slot.targetIndex + 1} 位`);
+    } else {
+      if (!prefersReducedMotion()) {
+        const finalTop = state.row.getBoundingClientRect().top;
+        const dy = currentTop - finalTop;
+        if (Math.abs(dy) >= 0.5) {
+          state.row.animate(
+            [{translate: `0 ${dy}px`}, {translate: '0 0'}],
+            {duration: 160, easing: 'cubic-bezier(.2, .8, .2, 1)'}
+          );
+        }
+      }
+      if (!commit) announce(`已取消调整 ${state.row.dataset.zoneName || '域名'} 的顺序`);
+    }
+  };
+
+  const onPointerMove = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    drag.lastClientY = event.clientY;
+    updateDraggedPosition();
+  };
+
+  const onPointerUp = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    endDrag(true);
+  };
+
+  const onPointerCancel = (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    endDrag(false);
+  };
+
+  const onDragKeyDown = (event) => {
+    if (event.key === 'Escape' && drag) {
+      event.preventDefault();
+      endDrag(false);
+    }
+  };
+
+  tbody.addEventListener('pointerdown', (event) => {
+    const handle = event.target.closest('[data-zone-handle]');
+    if (!handle || drag || event.button !== 0) return;
+    const row = handle.closest('.zone-sort-row');
+    if (!row) return;
+    event.preventDefault();
+    finishAnimations();
+    try { handle.setPointerCapture(event.pointerId); } catch {}
+    drag = {
+      pointerId: event.pointerId,
+      handle,
+      row,
+      startY: event.clientY,
+      lastClientY: event.clientY,
+      startScroll: wrap ? wrap.scrollTop : window.scrollY,
+      slot: null,
+      raf: 0,
+    };
+    row.classList.add('is-dragged');
+    document.documentElement.classList.add('is-zone-dragging');
+    document.addEventListener('pointermove', onPointerMove);
+    document.addEventListener('pointerup', onPointerUp);
+    document.addEventListener('pointercancel', onPointerCancel);
+    document.addEventListener('keydown', onDragKeyDown);
+    updateDraggedPosition();
+    drag.raf = requestAnimationFrame(autoScrollStep);
+  });
+
+  tbody.addEventListener('lostpointercapture', (event) => {
+    if (drag && event.pointerId === drag.pointerId) {
+      endDrag(true);
+    }
+  });
+});

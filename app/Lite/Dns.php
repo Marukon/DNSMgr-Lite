@@ -9,8 +9,23 @@ use app\lib\DnsInterface;
 final class Dns
 {
     private const PAGE_SIZE = 25;
+    private bool $sortColumnReady = false;
 
     public function __construct(private readonly Store $db, private readonly Auth $auth) {}
+
+    private function ensureSortColumn(): void
+    {
+        if ($this->sortColumnReady) return;
+        $hasColumn = fn (): bool => in_array('sort_order', array_column($this->db->all('PRAGMA table_info(domain)'), 'name'), true);
+        if (!$hasColumn()) {
+            try {
+                $this->db->pdo->exec('ALTER TABLE domain ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0');
+            } catch (\PDOException $e) {
+                if (!$hasColumn()) throw $e;
+            }
+        }
+        $this->sortColumnReady = true;
+    }
 
     public function account(int $id): array
     {
@@ -61,6 +76,7 @@ final class Dns
 
     public function zones(array $user, string $keyword, int $offset, int $limit, int $aid = 0): array
     {
+        $this->ensureSortColumn();
         $filter = ' WHERE instr(lower(d.name), lower(?)) > 0';
         $params = [$keyword];
         if ($aid > 0) {
@@ -77,8 +93,59 @@ final class Dns
         $total = $this->db->one('SELECT count(*) AS n FROM domain d' . $filter, $params)['n'];
         $rows = $this->db->all('SELECT d.*, a.type AS dnstype, a.name AS accountname
             FROM domain d JOIN account a ON a.id = d.aid' . $filter .
-            ' ORDER BY d.name, d.id LIMIT ? OFFSET ?', [...$params, $limit, $offset]);
+            ' ORDER BY CASE WHEN d.sort_order > 0 THEN 0 ELSE 1 END, d.sort_order ASC, d.name ASC, d.id ASC LIMIT ? OFFSET ?', [...$params, $limit, $offset]);
         return ['total' => $total, 'rows' => $rows];
+    }
+
+    public function saveZoneOrder(array $ids): void
+    {
+        $this->ensureSortColumn();
+        $ordered = [];
+        $seen = [];
+        foreach ($ids as $raw) {
+            if (is_int($raw)) {
+                $id = $raw;
+            } elseif (is_string($raw) && preg_match('/^[1-9][0-9]*$/D', $raw)) {
+                $id = (int) $raw;
+            } else {
+                throw new Problem('域名排序参数无效。');
+            }
+            if ($id <= 0) throw new Problem('域名排序参数无效。');
+            if (!isset($seen[$id])) {
+                $seen[$id] = true;
+                $ordered[] = $id;
+            }
+        }
+        if (!$ordered) throw new Problem('请提供有效的域名排序列表。');
+        $this->db->pdo->beginTransaction();
+        try {
+            $existing = array_map('intval', array_column(
+                $this->db->all('SELECT id FROM domain ORDER BY CASE WHEN sort_order > 0 THEN 0 ELSE 1 END, sort_order ASC, name ASC, id ASC'),
+                'id'
+            ));
+            $existingSet = array_flip($existing);
+            $final = [];
+            foreach ($ordered as $id) {
+                if (isset($existingSet[$id])) $final[] = $id;
+            }
+            foreach ($existing as $id) {
+                if (!isset($seen[$id])) $final[] = $id;
+            }
+            $stmt = $this->db->pdo->prepare('UPDATE domain SET sort_order = ? WHERE id = ?');
+            foreach ($final as $index => $id) {
+                $stmt->execute([$index + 1, $id]);
+            }
+            $this->db->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->db->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    public function resetZoneOrder(): void
+    {
+        $this->ensureSortColumn();
+        $this->db->run('UPDATE domain SET sort_order = 0');
     }
 
     public function zone(array $user, int $id): array
@@ -118,8 +185,11 @@ final class Dns
         } elseif (!preg_match('~^(?:/hostedzone/)?[ A-Za-z0-9_.:@\p{L}\p{N}-]{1,255}$~uD', $remoteId)) {
             throw new Problem('请输入有效的厂商区域 ID。');
         }
-        $this->db->run('INSERT INTO domain(aid, name, thirdid, addtime, recordcount) VALUES(?, ?, ?, ?, ?)',
-            [$account['id'], $name, $remoteId, date('Y-m-d H:i:s'), $count]);
+        $this->ensureSortColumn();
+        $maxOrder = (int) ($this->db->one('SELECT COALESCE(MAX(sort_order), 0) AS m FROM domain')['m'] ?? 0);
+        $sortOrder = $maxOrder > 0 ? $maxOrder + 1 : 0;
+        $this->db->run('INSERT INTO domain(aid, name, thirdid, addtime, recordcount, sort_order) VALUES(?, ?, ?, ?, ?, ?)',
+            [$account['id'], $name, $remoteId, date('Y-m-d H:i:s'), $count, $sortOrder]);
     }
 
     public static function domainName(string $name): string

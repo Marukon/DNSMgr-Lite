@@ -46,7 +46,7 @@ if ($route === '/logout' && $post) {
 
 $admin = $auth->admin($user);
 $providers = DnsHelper::getList();
-$roles = ['/accounts', '/account/edit', '/account/remove', '/zone/import', '/zone/edit', '/people'];
+$roles = ['/accounts', '/account/edit', '/account/remove', '/zone/import', '/zone/edit', '/zone/order', '/people'];
 if (in_array($route, $roles, true) && !$admin) throw new Problem('只有管理员可进入此页面。', 403);
 $size = 25;
 
@@ -54,10 +54,47 @@ switch ($route) {
     case '/':
     case '/domain':
         $aid = intValue($_GET, 'aid', 0, 0, PHP_INT_MAX);
-        $result = $dns->zones($user, $word, ($page - 1) * $size, $size, $aid);
-        $accounts = $db->all('SELECT DISTINCT a.id, a.type, a.name FROM account a JOIN domain d ON d.aid = a.id ORDER BY a.id');
-        $view('zones', '域名', compact('result', 'word', 'aid', 'accounts', 'page', 'size', 'admin', 'providers'));
+        $sortMode = $admin && textValue($_GET, 'sort') === '1';
+        if ($sortMode) {
+            $result = $dns->zones($user, '', 0, 10000, 0);
+            $accounts = [];
+            $canSort = $result['total'] > 1;
+        } else {
+            $result = $dns->zones($user, $word, ($page - 1) * $size, $size, $aid);
+            $accounts = $db->all('SELECT DISTINCT a.id, a.type, a.name FROM account a JOIN domain d ON d.aid = a.id ORDER BY a.id');
+            $canSort = $admin && ($result['total'] > 1 || (($word !== '' || $aid > 0)
+                && (int) ($db->one('SELECT count(*) AS n FROM domain')['n'] ?? 0) > 1));
+        }
+        $view('zones', $sortMode ? '域名排序' : '域名', compact('result', 'word', 'aid', 'accounts', 'page', 'size', 'admin', 'providers', 'sortMode', 'canSort'));
         return;
+
+    case '/zone/order':
+        if (!$post) go(href('/'));
+        $intent = textValue($data, 'intent', 'save');
+        if ($intent === 'reset') {
+            $dns->resetZoneOrder();
+            go(href('/'), '已恢复默认排序。');
+        }
+        if ($intent !== 'save') throw new Problem('不支持此排序操作。');
+        $order = $data['order'] ?? null;
+        $ranks = $data['rank'] ?? null;
+        if (is_array($ranks) && $ranks) {
+            $all = $dns->zones($user, '', 0, 10000, 0)['rows'];
+            $positions = [];
+            foreach ($all as $index => $row) {
+                $idKey = (int) $row['id'];
+                $raw = $ranks[$idKey] ?? $ranks[(string) $idKey] ?? null;
+                $rankValue = is_scalar($raw) && preg_match('/^[0-9]+$/D', trim((string) $raw)) ? (int) trim((string) $raw) : PHP_INT_MAX;
+                $positions[] = [$rankValue, $index, $idKey];
+            }
+            usort($positions, static fn (array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+            $order = array_column($positions, 2);
+        }
+        if (!is_array($order) || !array_is_list($order) || !$order) {
+            throw new Problem('请提供有效的域名排序列表。');
+        }
+        $dns->saveZoneOrder($order);
+        go(href('/'), '域名排序已保存。');
 
     case '/accounts':
         $accounts = $db->all('SELECT id, type, name, remark, (SELECT count(*) FROM domain WHERE aid = account.id) AS zones FROM account ORDER BY id');

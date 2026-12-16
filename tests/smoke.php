@@ -93,4 +93,24 @@ expect(app\Lite\Dns::zoneName("123456.test\t") === null, 'control characters sti
 expect(app\Lite\Dns::zoneName('123456..test') === null, 'empty label still invalid');
 echo "Numeric ASCII zones and malformed-label rejection passed.\n";
 
+$legacySchema = preg_replace('/^\s*sort_order\b[^\r\n]*\r?\n/m', '', $schema);
+$sortDb = new Store(new PDO('sqlite::memory:'));
+$sortDb->pdo->exec($legacySchema);
+$sortDb->pdo->exec("INSERT INTO user(id,username,password,level) VALUES(1,'admin','hash',2);
+INSERT INTO account(id,type,name,config,addtime) VALUES(1,'powerdns','p1','{}','2026-11-01');
+INSERT INTO domain(id,aid,name,thirdid,addtime) VALUES
+    (1,1,'zeta.test','z','2026-11-01'),
+    (2,1,'alpha.test','a','2026-11-01'),
+    (3,1,'mid.test','m','2026-11-01');");
+$sortDns = new app\Lite\Dns($sortDb, new app\Lite\Auth($sortDb));
+$adminUser = $sortDb->one('SELECT * FROM user WHERE id = 1');
+expect(array_column($sortDns->zones($adminUser, '', 0, 25)['rows'], 'name') === ['alpha.test', 'mid.test', 'zeta.test'], 'default alphabetical zone order');
+$sortDns->saveZoneOrder(['1', '3', '2']);
+expect(array_column($sortDns->zones($adminUser, '', 0, 25)['rows'], 'name') === ['zeta.test', 'mid.test', 'alpha.test'], 'custom zone order');
+$sortDns->attach(['id' => 1, 'type' => 'powerdns'], 'beta.test', 'b');
+expect(array_column($sortDns->zones($adminUser, '', 0, 25)['rows'], 'name') === ['zeta.test', 'mid.test', 'alpha.test', 'beta.test'], 'newly attached zone appends after custom order');
+$sortDns->resetZoneOrder();
+expect(array_column($sortDns->zones($adminUser, '', 0, 25)['rows'], 'name') === ['alpha.test', 'beta.test', 'mid.test', 'zeta.test'], 'reset restores alphabetical order');
+echo "Custom domain sort order and schema upgrade passed.\n";
+
 require __DIR__ . '/provider-records.php';

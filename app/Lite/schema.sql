@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS domain (
     name TEXT NOT NULL COLLATE NOCASE, thirdid TEXT NOT NULL, addtime TEXT NOT NULL,
     is_hide INTEGER NOT NULL DEFAULT 0, is_sso INTEGER NOT NULL DEFAULT 0,
     recordcount INTEGER NOT NULL DEFAULT 0, remark TEXT, regtime TEXT, expiretime TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
     UNIQUE(aid, name)
 );
 CREATE TABLE IF NOT EXISTS permission (
