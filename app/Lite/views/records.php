@@ -1,13 +1,14 @@
 <?php use function app\Lite\{csrfField, e, href, queryFields}; ?>
-<div class="inline">
-    <a class="breadcrumb" href="<?= e(href('/')) ?>">← 域名</a>
-    <?php if (!empty($filters['subdomain'])): ?>
-        <a class="breadcrumb" href="<?= e(href('/records', ['id' => $id, 'size' => $size, 'order' => $order])) ?>">← 返回全部记录（子域：<?= e($filters['subdomain']) ?>）</a>
-    <?php endif ?>
-</div>
-<div class="page-head records-heading">
-    <div><p class="eyebrow">DNS RECORDS / <?= e($provider['name']) ?></p><h1 class="mono"><?= e($zone['name']) ?></h1>
-        <p><?= e($zone['accountname']) ?><?= $zone['remark'] ? ' · ' . e($zone['remark']) : '' ?></p></div>
+<div class="compact-head records-heading">
+    <div class="compact-head-main">
+        <a class="breadcrumb" href="<?= e(href('/')) ?>">← 域名</a>
+        <?php if (!empty($filters['subdomain'])): ?>
+            <a class="breadcrumb" href="<?= e(href('/records', ['id' => $id, 'size' => $size, 'order' => $order])) ?>">← 返回全部记录（<?= e($filters['subdomain']) ?>）</a>
+        <?php endif ?>
+        <h1 class="mono compact-title"><?= e($zone['name']) ?></h1>
+        <span class="tag"><?= e($provider['name']) ?> · <?= e($zone['accountname']) ?></span>
+        <?php if ($zone['remark']): ?><span class="hint"><?= e($zone['remark']) ?></span><?php endif ?>
+    </div>
     <div class="actions">
         <a class="button secondary" href="<?= e(href('/records', ['id' => $id, 'refresh_meta' => 1] + $query)) ?>">刷新线路</a>
         <a class="button" data-record-dialog="添加解析记录" aria-haspopup="dialog" href="<?= e(href('/record/edit', ['id' => $id])) ?>">＋ 添加记录</a>

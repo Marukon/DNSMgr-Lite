@@ -1,10 +1,7 @@
 <?php use function app\Lite\{csrfField, e, href, tablePages}; ?>
 <?php $sortMode = !empty($sortMode); ?>
 <?php if ($sortMode): ?>
-<div class="page-head">
-    <div><p class="eyebrow">WORKSPACE / 01</p><h1>域名排序</h1><p>拖动左侧把手或使用按钮调整顺序，保存后首页将按此顺序显示。</p></div>
-    <div class="actions"><a class="button secondary" href="<?= e(href('/')) ?>">返回域名列表</a></div>
-</div>
+<h1 class="sr">域名排序</h1>
 <section class="panel">
     <?php if (count($result['rows']) < 2): ?>
         <div class="empty"><span class="empty-mark" aria-hidden="true">◎</span><h3>暂无可排序的域名</h3>
@@ -55,30 +52,30 @@
     <?php endif ?>
 </section>
 <?php else: ?>
-<div class="page-head">
-    <div><p class="eyebrow">WORKSPACE / 01</p><h1>域名</h1><p>选择域名，查看或修改它的 DNS 解析。</p></div>
-    <?php if ($admin): ?>
-    <div class="actions">
-        <?php if (!empty($canSort)): ?><a class="button secondary" href="<?= e(href('/', ['sort' => 1])) ?>">自定义排序</a><?php endif ?>
-        <a class="button" href="<?= e(href('/accounts')) ?>">添加域名 <span aria-hidden="true">↗</span></a>
-    </div>
-    <?php endif ?>
-</div>
-<section class="panel">
+<h1 class="sr">域名</h1>
+<section class="panel zones-panel">
     <div class="section-bar"><h2>域名列表 <span class="count" data-live-count="zones"><?= e($result['total']) ?></span></h2>
-        <search><form action="/index.php" method="get" class="inline" data-live-search="zones">
-            <label class="sr" for="search-zone">搜索域名</label><input id="search-zone" type="search" name="q" placeholder="搜索域名" value="<?= e($word) ?>" autocorrect="off" autocapitalize="none" spellcheck="false">
-            <?php if (count($accounts) > 1): ?>
-            <label class="sr" for="filter-account">筛选 DNS 账户</label>
-            <select id="filter-account" name="aid">
-                <option value="">全部账户</option>
-                <?php foreach ($accounts as $account): ?>
-                    <option value="<?= e($account['id']) ?>" <?= (int) $aid === (int) $account['id'] ? 'selected' : '' ?>><?= e($account['name']) ?></option>
-                <?php endforeach ?>
-            </select>
+        <div class="zones-toolbar">
+            <search><form action="/index.php" method="get" class="inline" data-live-search="zones">
+                <label class="sr" for="search-zone">搜索域名</label><input id="search-zone" type="search" name="q" placeholder="搜索域名" value="<?= e($word) ?>" autocorrect="off" autocapitalize="none" spellcheck="false">
+                <?php if (count($accounts) > 1): ?>
+                <label class="sr" for="filter-account">筛选 DNS 账户</label>
+                <select id="filter-account" name="aid">
+                    <option value="">全部账户</option>
+                    <?php foreach ($accounts as $account): ?>
+                        <option value="<?= e($account['id']) ?>" <?= (int) $aid === (int) $account['id'] ? 'selected' : '' ?>><?= e($account['name']) ?></option>
+                    <?php endforeach ?>
+                </select>
+                <?php endif ?>
+                <button class="secondary">搜索</button>
+            </form></search>
+            <?php if ($admin): ?>
+            <div class="actions">
+                <?php if (!empty($canSort)): ?><a class="button secondary" href="<?= e(href('/', ['sort' => 1])) ?>">自定义排序</a><?php endif ?>
+                <a class="button" href="<?= e(href('/accounts')) ?>">添加域名 <span aria-hidden="true">↗</span></a>
+            </div>
             <?php endif ?>
-            <button class="secondary">搜索</button>
-        </form></search>
+        </div>
     </div>
     <div data-live-region="zones">
     <?php if (!$result['rows']): ?>

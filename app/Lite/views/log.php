@@ -1,5 +1,5 @@
 <?php use function app\Lite\{csrfField, e, href, tablePages}; ?>
-<div class="page-head"><div><p class="eyebrow">ACTIVITY</p><h1>活动日志</h1><p>查看登录及提交给厂商的解析变更。</p></div></div>
+<h1 class="sr">活动日志</h1>
 <section class="panel"><div class="section-bar"><h2>操作记录 <span class="count" data-live-count="log"><?= e($total) ?></span></h2>
     <search><form action="/index.php" method="get" class="inline" data-live-search="log">
         <input type="hidden" name="r" value="/log">

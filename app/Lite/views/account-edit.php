@@ -1,6 +1,11 @@
 <?php use function app\Lite\{csrfField, e, href, tablePages}; ?>
-<a class="breadcrumb" href="<?= e(href('/accounts')) ?>">← DNS 账户</a>
-<div class="page-head"><div><p class="eyebrow"><?= e($provider['name']) ?></p><h1><?= e($title) ?></h1><p>建议使用仅授权所需 DNS 区域的 API 凭据。</p></div></div>
+<div class="compact-head">
+    <div class="compact-head-main">
+        <a class="breadcrumb" href="<?= e(href('/accounts')) ?>">← DNS 账户</a>
+        <h1 class="compact-title"><?= e($title) ?></h1>
+        <span class="tag"><?= e($provider['name']) ?></span>
+    </div>
+</div>
 <div class="split">
 <form class="panel form" method="post" action="<?= e(href('/account/edit', $id ? ['id' => $id] : ['type' => $type])) ?>" aria-labelledby="credentials-title">
     <?= csrfField() ?><h2 id="credentials-title">连接信息</h2>

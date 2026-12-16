@@ -1,5 +1,5 @@
 <?php use function app\Lite\{csrfField, e, href, tablePages}; ?>
-<div class="page-head"><div><p class="eyebrow">SECURITY</p><h1>个人设置</h1><p>当前账户：<?= e($user['username']) ?></p></div></div>
+<h1 class="sr">个人设置</h1>
 <div class="split">
 <div class="stack">
 <form action="<?= e(href('/profile')) ?>" method="post" class="panel form" aria-labelledby="pw-title">
@@ -20,7 +20,7 @@
 </form>
 </div>
 <aside class="panel form">
-    <h2>DNS API</h2><p class="hint">用户 ID：<?= e($user['id']) ?></p>
+    <h2>DNS API</h2><p class="hint">账户：<?= e($user['username']) ?> · 用户 ID：<?= e($user['id']) ?></p>
     <?php if ($user['is_api']): ?><details><summary>查看 API 密钥</summary><code class="token"><?= e($user['apikey']) ?></code></details><?php endif ?>
     <?php if ($user['is_api'] || $admin): ?>
     <form action="<?= e(href('/profile')) ?>" method="post" class="form plain" aria-label="API 密钥设置">

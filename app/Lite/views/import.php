@@ -1,6 +1,11 @@
 <?php use function app\Lite\{csrfField, e, href, tablePages}; ?>
-<a class="breadcrumb" href="<?= e(href('/accounts')) ?>">← DNS 账户</a>
-<div class="page-head"><div><p class="eyebrow"><?= e($provider['name']) ?></p><h1>添加域名</h1><p>当前账户：<?= e($account['name']) ?></p></div></div>
+<div class="compact-head">
+    <div class="compact-head-main">
+        <a class="breadcrumb" href="<?= e(href('/accounts')) ?>">← DNS 账户</a>
+        <h1 class="compact-title">添加域名</h1>
+        <span class="tag"><?= e($provider['name']) ?> · <?= e($account['name']) ?></span>
+    </div>
+</div>
 <div class="split">
 <section class="panel">
     <div class="section-bar"><h2>从厂商导入</h2><search>

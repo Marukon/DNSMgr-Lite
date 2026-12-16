@@ -1,5 +1,5 @@
 <?php use function app\Lite\{csrfField, e, href, tablePages}; ?>
-<div class="page-head"><div><p class="eyebrow">确认操作</p><h1><?= e($title) ?></h1></div></div>
+<div class="compact-head"><div class="compact-head-main"><h1 class="compact-title"><?= e($title) ?></h1></div></div>
 <form class="panel form measure" action="<?= e($target) ?>" method="post">
     <?= csrfField() ?><p><?= e($message) ?></p>
     <?php foreach ($fields ?? [] as $name => $list): foreach ((array) $list as $value): ?>

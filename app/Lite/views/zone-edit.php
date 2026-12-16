@@ -1,6 +1,11 @@
 <?php use function app\Lite\{csrfField, e, href, tablePages}; ?>
-<a class="breadcrumb" href="<?= e(href('/')) ?>">← 域名</a>
-<div class="page-head"><div><p class="eyebrow">DOMAIN SETTINGS</p><h1><?= e($zone['name']) ?></h1><p>设置此域名在工作台上的可见性和临时访问。</p></div></div>
+<div class="compact-head">
+    <div class="compact-head-main">
+        <a class="breadcrumb" href="<?= e(href('/')) ?>">← 域名</a>
+        <h1 class="mono compact-title"><?= e($zone['name']) ?></h1>
+        <span class="tag">域名设置</span>
+    </div>
+</div>
 <div class="stack measure">
     <form method="post" action="<?= e(href('/zone/edit', ['id' => $id])) ?>" class="panel form" aria-labelledby="zone-title">
         <?= csrfField() ?><h2 id="zone-title">域名设置</h2>

@@ -1,9 +1,9 @@
 <?php use function app\Lite\{csrfField, e, href, tablePages}; ?>
-<div class="page-head"><div><p class="eyebrow">ACCESS</p><h1>访问权限</h1><p>控制成员可管理的域名及 API 权限。</p></div>
+<h1 class="sr">访问权限</h1>
+<div class="split">
+<section class="panel"><div class="section-bar"><h2>账户列表 <span class="count"><?= count($members) ?></span></h2>
     <?php if ($id): ?><a class="button secondary" href="<?= e(href('/people')) ?>">添加成员</a><?php endif ?>
 </div>
-<div class="split">
-<section class="panel"><div class="section-bar"><h2>账户列表 <span class="count"><?= count($members) ?></span></h2></div>
 <div class="table-wrap" role="region" aria-label="用户列表" tabindex="0"><table>
 <thead><tr><th scope="col">用户名</th><th scope="col">角色</th><th scope="col">状态</th><th scope="col">API</th><th scope="col">操作</th></tr></thead>
 <tbody><?php foreach ($members as $member): ?><tr>

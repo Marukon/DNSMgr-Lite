@@ -1,5 +1,5 @@
 <?php use function app\Lite\{csrfField, e, href, tablePages}; ?>
-<div class="page-head"><div><p class="eyebrow">WORKSPACE / 02</p><h1>DNS 账户</h1><p>为每家 DNS 厂商配置凭据，再导入该账户下的域名。</p></div></div>
+<h1 class="sr">DNS 账户</h1>
 <div class="split">
 <section class="panel">
     <div class="section-bar"><h2>已连接账户 <span class="count"><?= count($accounts) ?></span></h2></div>
