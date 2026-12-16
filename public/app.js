@@ -21,9 +21,13 @@ function initRecordForm(root) {
   const valueInput = root?.querySelector('[name="value"]');
   const valueHint = root?.querySelector('[data-record-value-hint]');
   const mxField = root?.querySelector('[data-record-field="mx"]');
+  const mxRow = mxField?.closest('[data-record-extra]');
   const syncType = () => {
     const kind = typeSelect?.value || '';
-    if (mxField) mxField.hidden = kind !== 'MX';
+    if (mxField) {
+      mxField.hidden = kind !== 'MX';
+      if (mxRow) mxRow.hidden = [...mxRow.children].every((el) => el.hidden);
+    }
     const meta = VALUE_HINTS[kind];
     if (valueInput) valueInput.placeholder = meta ? meta.placeholder : '';
     if (valueHint) valueHint.textContent = meta ? meta.hint : '';

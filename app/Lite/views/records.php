@@ -148,8 +148,8 @@
 </template>
 <?php if ($provider['remark'] === 1): ?>
 <template data-record-remark-template>
-    <form class="panel form" method="post" action="" aria-label="解析记录备注">
-        <?= csrfField() ?><label>备注<input id="record-remark" name="remark" value=""></label>
+    <form class="panel form" method="post" action="" aria-label="解析记录备注" autocomplete="off">
+        <?= csrfField() ?><label>备注<input id="record-remark" name="remark" autocomplete="off" value=""></label>
         <input type="hidden" name="intent" value="remark"><button class="secondary">保存备注</button>
     </form>
 </template>
@@ -166,9 +166,9 @@
 </template>
 <?php if ($provider['remark']): ?>
 <template data-record-batch-remark-template>
-    <form class="form" method="post" action="<?= e(href('/record/batch', ['id' => $id])) ?>">
+    <form class="form" method="post" action="<?= e(href('/record/batch', ['id' => $id])) ?>" autocomplete="off">
         <?= csrfField() ?><input type="hidden" name="action" value="remark">
-        <label>批量备注 <small>留空表示清空所选记录的备注</small><input name="remark" maxlength="255" autofocus></label>
+        <label>批量备注 <small>留空表示清空所选记录的备注</small><input name="remark" maxlength="255" autocomplete="off" autofocus></label>
         <div class="actions">
             <button type="button" class="secondary" data-dialog-close>取消</button>
             <button>应用到所选记录</button>
