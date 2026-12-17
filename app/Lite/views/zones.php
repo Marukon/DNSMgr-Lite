@@ -34,8 +34,8 @@
                         </td>
                         <th scope="row"><span class="mono zone"><?= e($row['name']) ?></span>
                             <?php if ($row['is_hide']): ?><span class="tag">隐藏</span><?php endif ?></th>
-                        <td><strong><?= e($row['accountname']) ?></strong><small><?= e($providers[$row['dnstype']]['name'] ?? $row['dnstype']) ?></small></td>
-                        <td><?= e($row['remark'] ?: '—') ?></td>
+                        <td class="zone-sort-account"><strong><?= e($row['accountname']) ?></strong><small><?= e($providers[$row['dnstype']]['name'] ?? $row['dnstype']) ?></small></td>
+                        <td class="zone-sort-remark"><?= e($row['remark'] ?: '—') ?></td>
                         <td class="zone-move-cell">
                             <div class="zone-move-actions">
                                 <button type="button" class="secondary zone-move-btn" data-zone-move="top" <?= $i === 0 ? 'disabled' : '' ?> aria-label="<?= e('将 ' . $row['name'] . ' 置顶') ?>">置顶</button>
@@ -85,13 +85,13 @@
         </div>
     <?php else: ?>
     <div class="table-wrap" role="region" aria-label="域名列表" tabindex="0">
-        <table><thead><tr><th scope="col">域名</th><th scope="col">来源账户</th><th scope="col">解析数</th><th scope="col">备注</th><th scope="col">操作</th></tr></thead>
+        <table class="zones-table"><thead><tr><th scope="col">域名</th><th scope="col">来源账户</th><th scope="col">解析数</th><th scope="col">备注</th><th scope="col">操作</th></tr></thead>
         <tbody><?php foreach ($result['rows'] as $row): ?><tr>
-            <th scope="row"><a class="mono zone" href="<?= e(href('/records', ['id' => $row['id']])) ?>"><?= e($row['name']) ?></a>
+            <th scope="row" class="zone-col-name"><a class="mono zone" href="<?= e(href('/records', ['id' => $row['id']])) ?>"><?= e($row['name']) ?></a>
                 <?php if ($row['is_hide']): ?><span class="tag">隐藏</span><?php endif ?></th>
-            <td><strong><?= e($row['accountname']) ?></strong><small><?= e($providers[$row['dnstype']]['name'] ?? $row['dnstype']) ?></small></td>
-            <td><?= e($row['recordcount']) ?></td><td><?= e($row['remark'] ?: '—') ?></td>
-            <td class="nowrap"><a href="<?= e(href('/records', ['id' => $row['id']])) ?>">解析</a>
+            <td class="zone-col-account"><strong><?= e($row['accountname']) ?></strong><small><?= e($providers[$row['dnstype']]['name'] ?? $row['dnstype']) ?></small></td>
+            <td class="zone-col-count"><?= e($row['recordcount']) ?></td><td class="zone-col-remark"<?= $row['remark'] ? '' : ' data-empty' ?>><?= e($row['remark'] ?: '—') ?></td>
+            <td class="nowrap zone-col-actions"><a href="<?= e(href('/records', ['id' => $row['id']])) ?>">解析</a>
                 <?php if ($admin): ?><a class="muted-link" href="<?= e(href('/zone/edit', ['id' => $row['id']])) ?>">设置</a><?php endif ?></td>
         </tr><?php endforeach ?></tbody></table>
     </div>
